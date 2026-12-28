@@ -1,6 +1,7 @@
 ALVR LATENCY EXPERIMENTS - RUNBOOK (dual boot)
 ===============================================
-NOTE: this manual protocol is superseded by tools/tuner (see tools/tuner/README.md),
+NOTE: this manual protocol is superseded by tools/tuner (see tools/tuner/GUIDE.md for
+the step-by-step and tools/tuner/README.md for how it works),
 which runs the same interleaved trials automatically from replays. Keep this file
 for the restart-flagged settings the tuner only reports.
 

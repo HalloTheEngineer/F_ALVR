@@ -8,6 +8,8 @@ that loop: it watches the replays the game already writes, tags every song with
 the settings that were active while it was played, and changes one live setting
 at a time according to a randomisation protocol that can be audited afterwards.
 
+New to this? [GUIDE.md](GUIDE.md) is the step-by-step walkthrough for one machine.
+
 ## What it needs
 
 | Source | Why |
