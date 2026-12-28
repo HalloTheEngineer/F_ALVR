@@ -102,9 +102,14 @@ impl ClientCoreContext {
 
         #[cfg(target_os = "android")]
         {
-            let mut permissions = additional_permissions;
-            permissions.push(alvr_system_info::MICROPHONE_PERMISSION);
-            alvr_system_info::try_get_permissions(&permissions);
+            #[cfg(not(feature = "lite"))]
+            {
+                let mut permissions = additional_permissions;
+                permissions.push(alvr_system_info::MICROPHONE_PERMISSION);
+                alvr_system_info::try_get_permissions(&permissions);
+            }
+            #[cfg(feature = "lite")]
+            alvr_system_info::try_get_permissions(&additional_permissions);
             alvr_system_info::set_wifi_lock(true);
         }
 
