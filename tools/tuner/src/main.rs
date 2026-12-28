@@ -459,9 +459,9 @@ fn classify(
         excluded = true;
         reason.get_or_insert_with(|| "too few notes".into());
     }
-    if !play.modifiers.is_empty() && play.modifiers != "0" {
+    if let Some(modifiers) = gameplay_modifiers(&play.modifiers) {
         excluded = true;
-        reason.get_or_insert_with(|| format!("modifiers: {}", play.modifiers));
+        reason.get_or_insert_with(|| format!("modifiers: {}", modifiers.join(",")));
     }
 
     let mut reward = play.reward();
@@ -484,6 +484,35 @@ fn classify(
         exclude_reason: reason,
         recorded_at: Local::now(),
     }
+}
+
+/// Replays record every modifier in one string. Only modifiers that change the gameplay are
+/// disqualifying: a cosmetic or practice-only flag must not throw away a usable song.
+fn gameplay_modifiers(modifiers: &str) -> Option<Vec<String>> {
+    const GAMEPLAY: [&str; 13] = [
+        "NF",
+        "NO_FAILS",
+        "NOFAIL",
+        "ONE_LIFE",
+        "FOUR_LIVES",
+        "NO_ARROWS",
+        "GHOST",
+        "DISAPPEARING_ARROWS",
+        "SUPER_FAST",
+        "FASTER_SONG",
+        "SLOWER_SONG",
+        "NO_OBSTACLES",
+        "SMALL_NOTES",
+    ];
+
+    let found: Vec<String> = modifiers
+        .split(',')
+        .map(|part| part.trim().to_uppercase())
+        .filter(|part| !part.is_empty() && part != "0")
+        .filter(|part| GAMEPLAY.iter().any(|modifier| part.contains(modifier)))
+        .collect();
+
+    (!found.is_empty()).then_some(found)
 }
 
 fn arm_next(
@@ -817,6 +846,21 @@ mod tests {
         assert_eq!(row.arm, ArmLabel::External);
         assert!(!row.usable());
         assert!(policy.state.frozen);
+    }
+
+    #[test]
+    fn only_gameplay_modifiers_disqualify_a_song() {
+        assert_eq!(gameplay_modifiers(""), None);
+        assert_eq!(gameplay_modifiers("0"), None);
+        assert_eq!(gameplay_modifiers("NO_HUD,PRO_MODE"), None);
+        assert_eq!(
+            gameplay_modifiers("NF,NO_HUD"),
+            Some(vec!["NF".to_string()])
+        );
+        assert_eq!(
+            gameplay_modifiers("no_fails"),
+            Some(vec!["NO_FAILS".to_string()])
+        );
     }
 
     #[test]

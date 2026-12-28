@@ -89,13 +89,17 @@ pub fn parse_replay(path: &Path) -> Result<SongPlay> {
         .fold(0.0f32, f32::max);
     let failed = info.fail_time > 0.0;
 
+    // The replay is written when the song ends, so the file time is a reliable finish marker.
+    // BeatLeader's own timestamp can be either the start or the save time depending on version,
+    // so taking the later of the two is correct for a freshly written replay either way.
+    let file_time = std::fs::metadata(path)
+        .ok()
+        .and_then(|meta| meta.modified().ok())
+        .map(DateTime::<Local>::from);
     let finished_at = unix_timestamp(info.timestamp)
-        .or_else(|| {
-            std::fs::metadata(path)
-                .ok()
-                .and_then(|meta| meta.modified().ok())
-                .map(DateTime::<Local>::from)
-        })
+        .into_iter()
+        .chain(file_time)
+        .max()
         .unwrap_or_else(Local::now);
     let started_at = finished_at - chrono::Duration::milliseconds((duration_s * 1000.0) as i64);
 
