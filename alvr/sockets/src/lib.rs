@@ -31,7 +31,7 @@ use std::{
     collections::HashMap,
     marker::PhantomData,
     mem,
-    net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket},
+    net::{IpAddr, Ipv4Addr, TcpStream, UdpSocket},
     ops::{Deref, DerefMut},
     sync::{Arc, mpsc},
     time::{Duration, Instant},
@@ -135,21 +135,6 @@ pub fn connect_to_client<T: DeserializeOwned>(
     let res = handshake_connection.recv(timeout)?;
 
     Ok((handshake_connection, client_ip, res))
-}
-
-pub fn listen_to_server<T: DeserializeOwned>(
-    listener_socket: &TcpListener,
-    timeout: Duration,
-    client_info: &impl Serialize,
-) -> ConResult<(HandshakeConnection, T)> {
-    let (mut handshake_connection, _) =
-        HandshakeConnection::connect_to(timeout, PeerType::Server(listener_socket))?;
-
-    handshake_connection.send(client_info).to_con()?;
-
-    let config_packet = handshake_connection.recv(timeout)?;
-
-    Ok((handshake_connection, config_packet))
 }
 
 pub fn send_restart_signal(

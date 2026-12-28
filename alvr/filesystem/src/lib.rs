@@ -1,8 +1,5 @@
 use std::{
-    env::{
-        self,
-        consts::{DLL_EXTENSION, DLL_PREFIX, DLL_SUFFIX, EXE_SUFFIX, OS},
-    },
+    env::consts::{DLL_EXTENSION, DLL_PREFIX, DLL_SUFFIX, EXE_SUFFIX, OS},
     path::{Path, PathBuf},
 };
 
@@ -56,10 +53,6 @@ pub fn launcher_build_dir() -> PathBuf {
 
 pub fn launcher_build_exe_path() -> PathBuf {
     launcher_build_dir().join(launcher_fname())
-}
-
-pub fn installer_path() -> PathBuf {
-    env::temp_dir().join(exec_fname("alvr_installer"))
 }
 
 pub fn dashboard_fname() -> &'static str {
@@ -171,14 +164,6 @@ impl Layout {
         self.executables_dir
             .join("platform-tools")
             .join(exec_fname("adb"))
-    }
-
-    pub fn resources_dir(&self) -> PathBuf {
-        self.openvr_driver_root_dir.join("resources")
-    }
-
-    pub fn dashboard_dir(&self) -> PathBuf {
-        self.static_resources_dir.join("dashboard")
     }
 
     pub fn session(&self) -> PathBuf {

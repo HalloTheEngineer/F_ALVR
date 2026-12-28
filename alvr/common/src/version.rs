@@ -37,14 +37,3 @@ pub fn protocol_id() -> String {
 pub fn protocol_id_u64() -> u64 {
     hash_string(&protocol_id())
 }
-
-// deprecated
-pub fn is_version_compatible(other_version: &Version) -> bool {
-    let protocol_string = if other_version.pre.is_empty() {
-        other_version.major.to_string()
-    } else {
-        format!("{}-{}", other_version.major, other_version.pre)
-    };
-
-    protocol_id_u64() == hash_string(&protocol_string)
-}

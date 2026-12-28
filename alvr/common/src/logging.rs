@@ -212,21 +212,7 @@ pub fn set_panic_hook() {
     }))
 }
 
-pub fn show_w<W: Display + Send + 'static>(w: W) {
-    log::warn!("{w}");
-
-    std::thread::spawn(move || {
-        if let Some(callback) = POPUP_CALLBACK.get() {
-            callback("ALVR warning", &w.to_string(), LogSeverity::Warning);
-        }
-    });
-}
-
-pub fn show_warn<T, E: Display + Send + 'static>(res: Result<T, E>) -> Option<T> {
-    res.map_err(show_w).ok()
-}
-
-fn show_e_block<E: Display>(e: E, blocking: bool) {
+fn show_e_block<E: Display>(e: E) {
     log::error!("{e}");
 
     // Store the last error shown in a message box. Do not open a new message box if the content
@@ -237,43 +223,25 @@ fn show_e_block<E: Display>(e: E, blocking: bool) {
     let err_string = e.to_string();
     let last_messagebox_error_ref = &mut *LAST_MESSAGEBOX_ERROR.lock();
     if *last_messagebox_error_ref != err_string {
-        let show_msgbox = {
+        std::thread::spawn({
             let err_string = err_string.clone();
             move || {
                 if let Some(callback) = POPUP_CALLBACK.get() {
                     callback("ALVR error", &err_string, LogSeverity::Error);
                 }
             }
-        };
-
-        if blocking {
-            show_msgbox();
-        } else {
-            std::thread::spawn(show_msgbox);
-        }
+        });
 
         *last_messagebox_error_ref = err_string;
     }
 }
 
 pub fn show_e<E: Display>(e: E) {
-    show_e_block(e, false);
-}
-
-pub fn show_e_dbg<E: std::fmt::Debug>(e: E) {
-    show_e_block(format!("{e:?}"), false);
-}
-
-pub fn show_e_blocking<E: Display>(e: E) {
-    show_e_block(e, true);
+    show_e_block(e);
 }
 
 pub fn show_err<T, E: Display>(res: Result<T, E>) -> Option<T> {
-    res.map_err(|e| show_e_block(e, false)).ok()
-}
-
-pub fn show_err_blocking<T, E: Display>(res: Result<T, E>) -> Option<T> {
-    res.map_err(|e| show_e_block(e, true)).ok()
+    res.map_err(show_e_block).ok()
 }
 
 pub trait ToAny<T> {
