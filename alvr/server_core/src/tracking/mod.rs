@@ -368,16 +368,6 @@ pub fn tracking_loop(
             stats.report_tracking_received(timestamp);
         }
 
-        let controllers_config = {
-            let data_lock = SESSION_MANAGER.read();
-            data_lock
-                .settings()
-                .headset
-                .controllers
-                .clone()
-                .into_option()
-        };
-
         let device_motion_keys;
         {
             let mut tracking_manager_lock = ctx.tracking_manager.write();
@@ -405,7 +395,7 @@ pub fn tracking_loop(
             // Saber resistance: haptic cue that grows with the deviation of the controller up
             // axis from vertical. Silenced while swinging fast, so it only acts as a positioning
             // cue between swings.
-            if let Some(controllers) = &controllers_config
+            if let Some(controllers) = headset_config.controllers.as_option()
                 && let Switch::Enabled(resistance) = &controllers.saber_resistance
             {
                 const PULSE_INTERVAL: Duration = Duration::from_millis(50);
