@@ -66,22 +66,12 @@ impl Alvr {
             return Ok(());
         }
 
-        let payload: Vec<Value> = values
-            .iter()
-            .map(|(path, value)| {
-                json!({
-                    "path": path.iter().map(|segment| json!({ "Name": segment })).collect::<Vec<_>>(),
-                    "value": value,
-                })
-            })
-            .collect();
-
         let url = format!("http://127.0.0.1:{}/api/session/values", self.port);
         ureq::post(&url)
             .set("Content-Type", "application/json")
             .set("X-ALVR", "true")
             .timeout(Duration::from_secs(10))
-            .send_json(Value::Array(payload))
+            .send_json(payload(values))
             .map_err(|e| anyhow::anyhow!("POST {url}: {e}"))?;
 
         Ok(())
@@ -120,6 +110,22 @@ impl Alvr {
     }
 }
 
+/// The dashboard sends one {path, value} object per setting, with each path segment tagged.
+/// Kept separate so a test can pin the shape, which is the part most likely to drift.
+fn payload(values: &[(Vec<String>, Value)]) -> Value {
+    Value::Array(
+        values
+            .iter()
+            .map(|(path, value)| {
+                json!({
+                    "path": path.iter().map(|segment| json!({ "Name": segment })).collect::<Vec<_>>(),
+                    "value": value,
+                })
+            })
+            .collect(),
+    )
+}
+
 fn discover_session_json() -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(dir) = std::env::var_os("ALVR_CONFIG_DIR") {
@@ -134,4 +140,48 @@ fn discover_session_json() -> Option<PathBuf> {
         candidates.push(PathBuf::from(home).join(".config/alvr/session.json"));
     }
     candidates.into_iter().find(|path| path.exists())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_matches_the_dashboard_shape() {
+        let values = vec![
+            (
+                vec!["headset".to_string(), "max_prediction_ms".to_string()],
+                json!(80),
+            ),
+            (
+                vec![
+                    "headset".to_string(),
+                    "controllers".to_string(),
+                    "content".to_string(),
+                    "input_poll_divisor".to_string(),
+                ],
+                json!(3),
+            ),
+        ];
+
+        let payload = payload(&values);
+        assert_eq!(
+            payload,
+            json!([
+                {
+                    "path": [{"Name": "headset"}, {"Name": "max_prediction_ms"}],
+                    "value": 80
+                },
+                {
+                    "path": [
+                        {"Name": "headset"},
+                        {"Name": "controllers"},
+                        {"Name": "content"},
+                        {"Name": "input_poll_divisor"}
+                    ],
+                    "value": 3
+                }
+            ])
+        );
+    }
 }
