@@ -334,7 +334,9 @@ impl StreamContext {
         if let Some((_, source)) = &mut self.decoder {
             while frame_result.is_none() && Instant::now() < frame_poll_deadline {
                 frame_result = source.get_frame();
-                thread::sleep(Duration::from_micros(500));
+                if frame_result.is_none() {
+                    thread::sleep(Duration::from_micros(200));
+                }
             }
         }
 
@@ -589,7 +591,30 @@ fn stream_input_loop(
             core_ctx.send_buttons(button_entries);
         }
 
-        deadline += frame_interval / input_poll_divisor.load(Ordering::Relaxed).max(1);
-        thread::sleep(deadline.saturating_duration_since(Instant::now()));
+        let poll_interval = frame_interval / input_poll_divisor.load(Ordering::Relaxed).max(1);
+        let now = Instant::now();
+        deadline = if deadline < now {
+            // We fell behind (a stalled frame, a resume from pause). Restart the cadence instead
+            // of firing a burst of polls to catch up.
+            now + poll_interval
+        } else {
+            deadline + poll_interval
+        };
+        sleep_until(deadline);
+    }
+}
+
+// thread::sleep() on Android rounds up to a timer granularity that is coarser than the poll
+// interval at high refresh rates, so polls end up bunching. Sleep for the bulk of the wait and
+// spin only the last stretch to land on the deadline.
+const POLL_SPIN_MARGIN: Duration = Duration::from_micros(100);
+
+fn sleep_until(deadline: Instant) {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining > POLL_SPIN_MARGIN {
+        thread::sleep(remaining - POLL_SPIN_MARGIN);
+    }
+    while Instant::now() < deadline {
+        std::hint::spin_loop();
     }
 }
