@@ -389,7 +389,6 @@ pub fn get_head_data(
     Some((motion, view_params))
 }
 
-#[expect(clippy::too_many_arguments)]
 pub fn get_hand_data(
     xr_session: &xr::Session<xr::OpenGlEs>,
     platform: Platform,

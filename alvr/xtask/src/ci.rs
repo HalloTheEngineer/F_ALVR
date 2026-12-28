@@ -50,7 +50,11 @@ pub fn clippy_ci() {
 
             if msg.get("reason")? == "compiler-message" {
                 let msg: CompilerMessage = json::from_value(msg.get("message")?.clone()).ok()?;
-                (msg.message_type == "diagnostic").then_some(msg)
+                // Cargo reports unused dependencies for platform and build script
+                // dependencies it cannot see through. Those are not actionable here.
+                (msg.message_type == "diagnostic"
+                    && !msg.rendered.starts_with("warning: unused dependency"))
+                .then_some(msg)
             } else {
                 None
             }

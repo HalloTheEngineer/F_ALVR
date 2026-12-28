@@ -212,7 +212,6 @@ dependencies = [
  "pipewire",
  "rodio",
  "serde",
- "widestring",
  "windows 0.62.2",
 ]
 
@@ -352,7 +351,6 @@ dependencies = [
 name = "alvr_gui_common"
 version = "21.0.0-dev17"
 dependencies = [
- "alvr_common",
  "egui",
 ]
 
@@ -520,7 +518,6 @@ version = "21.0.0-dev17"
 dependencies = [
  "alvr_filesystem",
  "pico-args",
- "pkg-config",
  "serde",
  "serde_json",
  "walkdir",
@@ -7089,12 +7086,6 @@ dependencies = [
  "bytemuck",
  "safe_arch",
 ]
-
-[[package]]
-name = "widestring"
-version = "1.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "winapi"
