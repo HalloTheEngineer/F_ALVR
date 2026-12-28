@@ -12,12 +12,11 @@ mod web_server;
 pub use c_api::*;
 pub use connection::align_foveation_center_shift;
 pub use logging_backend::init_logging;
-pub use tracking::HandType;
 
 use crate::connection::VideoPacket;
 use alvr_common::{
     AlvrFoveatedEncodingParams, ConnectionState, DEVICE_ID_TO_PATH, DeviceMotion, LifecycleState,
-    Pose, ViewParams, dbg_server_core, error,
+    ViewParams, dbg_server_core, error,
     glam::{UVec2, Vec2},
     parking_lot::{Mutex, RwLock},
     settings_schema::Switch,
@@ -310,20 +309,6 @@ impl ServerCoreContext {
                 prediction_mode,
                 sample_interpolation,
             )
-    }
-
-    pub fn get_hand_skeleton(
-        &self,
-        hand_type: HandType,
-        timestamp: Duration,
-    ) -> Option<[Pose; 26]> {
-        dbg_server_core!("get_hand_skeleton: hand={hand_type:?} ts={timestamp:?}");
-
-        self.connection_context
-            .tracking_manager
-            .read()
-            .get_hand_skeleton(hand_type, timestamp)
-            .copied()
     }
 
     pub fn get_motion_to_photon_latency(&self) -> Duration {

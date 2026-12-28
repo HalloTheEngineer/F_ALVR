@@ -6,7 +6,7 @@ pub use lobby::*;
 pub use stream::*;
 
 use alvr_common::{
-    DeviceMotion, Fov, Pose,
+    DeviceMotion, Fov,
     glam::{Mat4, UVec2, Vec4},
 };
 use glow::{self as gl, HasContext};
@@ -35,7 +35,6 @@ type ImageTargetTexture2DFn = unsafe extern "C" fn(egl::Enum, egl::EGLImage);
 
 pub struct HandData {
     pub grip_motion: Option<DeviceMotion>,
-    pub skeleton_joints: Option<[Pose; 26]>,
 }
 
 pub fn check_error(gl: &gl::Context, message_context: &str) {

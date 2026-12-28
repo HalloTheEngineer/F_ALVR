@@ -498,7 +498,6 @@ fn stream_input_loop(
     running: Arc<RelaxedAtomic>,
 ) {
     let mut last_controller_poses = [Pose::IDENTITY; 2];
-    let mut last_palm_poses = [Pose::IDENTITY; 2];
     let mut last_view_params = [ViewParams::DUMMY; 2];
 
     let mut deadline = Instant::now();
@@ -550,7 +549,6 @@ fn stream_input_loop(
             target_time,
             &int_ctx.hands_interaction[0],
             &mut last_controller_poses[0],
-            &mut last_palm_poses[0],
         );
         let right_hand_data = crate::interaction::get_hand_data(
             &xr_session,
@@ -560,18 +558,12 @@ fn stream_input_loop(
             target_time,
             &int_ctx.hands_interaction[1],
             &mut last_controller_poses[1],
-            &mut last_palm_poses[1],
         );
 
-        // When free hands are used (not holding controllers) the controller data is None.
-        if left_hand_data.skeleton_joints.is_none()
-            && let Some(motion) = left_hand_data.grip_motion
-        {
+        if let Some(motion) = left_hand_data.grip_motion {
             device_motions.push((*HAND_LEFT_ID, motion));
         }
-        if right_hand_data.skeleton_joints.is_none()
-            && let Some(motion) = right_hand_data.grip_motion
-        {
+        if let Some(motion) = right_hand_data.grip_motion {
             device_motions.push((*HAND_RIGHT_ID, motion));
         }
 
@@ -585,10 +577,6 @@ fn stream_input_loop(
         core_ctx.send_tracking(TrackingData {
             poll_timestamp: target_time,
             device_motions,
-            hand_skeletons: [
-                left_hand_data.skeleton_joints,
-                right_hand_data.skeleton_joints,
-            ],
         });
 
         let button_entries =

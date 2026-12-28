@@ -8,8 +8,7 @@ use crate::{
     FfiOpenvrPropertyType_Uint64, FfiOpenvrPropertyType_Vector3, FfiOpenvrPropertyValue,
 };
 use alvr_common::{
-    DEVICE_ID_TO_PATH, HAND_LEFT_ID, HAND_RIGHT_ID, HAND_TRACKER_LEFT_ID, HAND_TRACKER_RIGHT_ID,
-    HEAD_ID, debug, settings_schema::Switch, warn,
+    DEVICE_ID_TO_PATH, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID, debug, settings_schema::Switch, warn,
 };
 use alvr_session::{
     ControllersEmulationMode, HeadsetEmulationMode, OpenvrPropKey, OpenvrPropType, OpenvrProperty,
@@ -150,10 +149,6 @@ fn serial_number(device_id: u64) -> String {
         } else {
             "Unknown".into()
         }
-    } else if device_id == *HAND_TRACKER_LEFT_ID {
-        "ALVR_Left_Hand_Full_Skeletal".into()
-    } else if device_id == *HAND_TRACKER_RIGHT_ID {
-        "ALVR_Right_Hand_Full_Skeletal".into()
     } else {
         "Unknown".into()
     }
@@ -315,15 +310,9 @@ pub extern "C" fn set_device_openvr_props(instance_ptr: *mut c_void, device_id: 
         for prop in &settings.headset.extra_openvr_props {
             set_prop(prop.key, &prop.value);
         }
-    } else if device_id == *HAND_LEFT_ID
-        || device_id == *HAND_RIGHT_ID
-        || device_id == *HAND_TRACKER_LEFT_ID
-        || device_id == *HAND_TRACKER_RIGHT_ID
-    {
-        let left_hand = device_id == *HAND_LEFT_ID || device_id == *HAND_TRACKER_LEFT_ID;
-        let right_hand = device_id == *HAND_RIGHT_ID || device_id == *HAND_TRACKER_RIGHT_ID;
-        let full_skeletal_hand =
-            device_id == *HAND_TRACKER_LEFT_ID || device_id == *HAND_TRACKER_RIGHT_ID;
+    } else if device_id == *HAND_LEFT_ID || device_id == *HAND_RIGHT_ID {
+        let left_hand = device_id == *HAND_LEFT_ID;
+        let right_hand = device_id == *HAND_RIGHT_ID;
         if let Switch::Enabled(config) = &settings.headset.controllers {
             // Closure for all the common Oculus/Meta controller properties
             let set_oculus_common_props = || {
@@ -587,38 +576,6 @@ pub extern "C" fn set_device_openvr_props(instance_ptr: *mut c_void, device_id: 
 
             set_prop(SerialNumberString, device_serial);
             set_prop(AttachedDeviceIdString, device_serial);
-
-            if full_skeletal_hand {
-                set_prop(TrackingSystemNameString, "vrlink");
-                set_prop(ManufacturerNameString, "VRLink");
-
-                set_prop(RenderModelNameString, "{vrlink}/rendermodels/shuttlecock");
-                set_prop(ControllerTypeString, "svl_hand_interaction_augmented");
-                set_prop(
-                    InputProfilePathString,
-                    "{vrlink}/input/svl_hand_interaction_augmented_input_profile.json",
-                );
-
-                if left_hand {
-                    set_prop(ModelNumberString, "VRLink Hand Tracker (Left Hand)");
-                    set_prop(
-                        RegisteredDeviceTypeString,
-                        "vrlink/VRLINKQ_HandTracker_Left",
-                    );
-                    set_prop(SerialNumberString, "VRLINKQ_Hand_Left");
-                    set_prop(AttachedDeviceIdString, "VRLINKQ_Hand_Left");
-                    set_icons("{vrlink}/icons/left_handtracking");
-                } else if right_hand {
-                    set_prop(ModelNumberString, "VRLink Hand Tracker (Right Hand)");
-                    set_prop(
-                        RegisteredDeviceTypeString,
-                        "vrlink/VRLINKQ_HandTracker_Right",
-                    );
-                    set_prop(SerialNumberString, "VRLINKQ_Hand_Right");
-                    set_prop(AttachedDeviceIdString, "VRLINKQ_Hand_Right");
-                    set_icons("{vrlink}/icons/right_handtracking");
-                }
-            }
 
             set_prop(
                 SupportedButtonsUint64,

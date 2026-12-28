@@ -805,33 +805,11 @@ pub struct HapticsConfig {
 }
 
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-pub struct HandSkeletonConfig {
-    #[schema(flag = "steamvr-restart")]
-    #[schema(strings(
-        display_name = "SteamVR input 2.0",
-        help = r"Enabling this will use separate tracker objects with the full skeletal tracking level when hand tracking is detected. This is required for VRChat hand tracking."
-    ))]
-    pub steamvr_input_2_0: bool,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = r"Predict hand skeleton to make it less floaty. It may make hands too jittery."
-    ))]
-    pub predict: bool,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
 #[schema(collapsible)]
 pub struct ControllersConfig {
     #[schema(strings(help = "Turning this off will make the controllers appear powered off."))]
     #[schema(flag = "real-time")]
     pub tracked: bool,
-
-    #[schema(flag = "steamvr-restart")]
-    #[schema(strings(
-        help = "Enabling this passes skeletal hand data (finger tracking) to SteamVR."
-    ))]
-    pub hand_skeleton: Switch<HandSkeletonConfig>,
 
     #[schema(strings(
         display_name = "Prediction",
@@ -902,17 +880,6 @@ vertical saber position. Silenced while swinging fast. Applies in real time."
     #[schema(strings(help = "Right controller offset is mirrored horizontally"))]
     #[schema(gui(slider(min = -180.0, max = 180.0, step = 1.0)), suffix = "°")]
     pub left_controller_rotation_offset: [f32; 3],
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(help = "Right controller offset is mirrored horizontally"))]
-    // note: logarithmic scale seems to be glitchy for this control
-    #[schema(gui(slider(min = -0.5, max = 0.5, step = 0.001)), suffix = "m")]
-    pub left_hand_tracking_position_offset: [f32; 3],
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(help = "Right controller offset is mirrored horizontally"))]
-    #[schema(gui(slider(min = -180.0, max = 180.0, step = 1.0)), suffix = "°")]
-    pub left_hand_tracking_rotation_offset: [f32; 3],
 
     #[schema(strings(help = "List of OpenXR-syle paths"))]
     pub button_mappings: Option<Vec<(String, Vec<ButtonBindingTarget>)>>,
@@ -1578,13 +1545,6 @@ pub fn session_settings_default() -> SettingsDefault {
                 content: ControllersConfigDefault {
                     gui_collapsed: false,
                     tracked: true,
-                    hand_skeleton: SwitchDefault {
-                        enabled: true,
-                        content: HandSkeletonConfigDefault {
-                            steamvr_input_2_0: true,
-                            predict: false,
-                        },
-                    },
                     emulation_mode: ControllersEmulationModeDefault {
                         Custom: ControllersEmulationModeCustomDefault {
                             serial_number: "ALVR Controller".into(),
@@ -1665,14 +1625,6 @@ pub fn session_settings_default() -> SettingsDefault {
                     left_controller_rotation_offset: ArrayDefault {
                         gui_collapsed: true,
                         content: [0.0; 3],
-                    },
-                    left_hand_tracking_position_offset: ArrayDefault {
-                        gui_collapsed: true,
-                        content: [0.04, -0.02, -0.13],
-                    },
-                    left_hand_tracking_rotation_offset: ArrayDefault {
-                        gui_collapsed: true,
-                        content: [0.0, -45.0, -90.0],
                     },
                     haptics: SwitchDefault {
                         enabled: true,

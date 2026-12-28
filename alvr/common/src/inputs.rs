@@ -49,8 +49,6 @@ devices! {
     (HEAD, "/user/head"),
     (HAND_LEFT, "/user/hand/left"),
     (HAND_RIGHT, "/user/hand/right"),
-    (HAND_TRACKER_LEFT,"/user/hand_tracker/left"),
-    (HAND_TRACKER_RIGHT, "/user/hand_tracker/right"),
 }
 
 pub enum ButtonType {

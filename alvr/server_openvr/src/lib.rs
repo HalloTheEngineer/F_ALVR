@@ -15,18 +15,15 @@ mod bindings {
 use bindings::*;
 
 use alvr_common::{
-    BUTTON_INFO, HAND_LEFT_ID, HAND_RIGHT_ID, HAND_TRACKER_LEFT_ID, HAND_TRACKER_RIGHT_ID, HEAD_ID,
-    Pose, ViewParams, error,
+    BUTTON_INFO, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID, Pose, ViewParams, error,
     parking_lot::{Mutex, RwLock},
     settings_schema::Switch,
     warn,
 };
 use alvr_filesystem as afs;
 use alvr_packets::{ButtonValue, Haptics};
-use alvr_server_core::{
-    HandType, ServerCoreContext, ServerCoreEvent, ServerNegotiatedStreamingConfig,
-};
-use alvr_session::{CodecType, ControllersConfig, ControllersEmulationMode};
+use alvr_server_core::{ServerCoreContext, ServerCoreEvent, ServerNegotiatedStreamingConfig};
+use alvr_session::{CodecType, ControllersEmulationMode};
 use std::{
     collections::VecDeque,
     ffi::{CString, OsStr, c_char, c_void},
@@ -70,18 +67,14 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
         )
     };
 
-    let (controllers_enabled, controller_is_tracker, use_separate_hand_trackers) =
+    let (controllers_enabled, controller_is_tracker) =
         if let Switch::Enabled(config) = &settings.headset.controllers {
             (
                 true,
                 matches!(config.emulation_mode, ControllersEmulationMode::ViveTracker),
-                config
-                    .hand_skeleton
-                    .as_option()
-                    .is_some_and(|c| c.steamvr_input_2_0),
             )
         } else {
-            (false, false, false)
+            (false, false)
         };
 
     let foveated_encoding = negotiated.and_then(|n| n.foveated_encoding);
@@ -201,7 +194,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
         m_enableLinuxAsyncReprojection: settings.extra.patches.linux_async_reprojection,
         m_enableControllers: controllers_enabled,
         m_controllerIsTracker: controller_is_tracker,
-        m_useSeparateHandTrackers: use_separate_hand_trackers,
     }
 }
 
@@ -320,60 +312,12 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                                 (None, None)
                             };
 
-                        let (
-                            ffi_left_hand_skeleton,
-                            ffi_right_hand_skeleton,
-                            use_separate_hand_trackers,
-                            predict_hand_skeleton,
-                        ) = if let Some(ControllersConfig {
-                            hand_skeleton: Switch::Enabled(hand_skeleton_config),
-                            ..
-                        }) = controllers_config
-                        {
-                            let left_hand_skeleton = context
-                                .get_hand_skeleton(HandType::Left, poll_timestamp)
-                                .map(|s| {
-                                    tracking::to_openvr_ffi_hand_skeleton(
-                                        headset_config,
-                                        *HAND_LEFT_ID,
-                                        &s,
-                                    )
-                                });
-                            let right_hand_skeleton = context
-                                .get_hand_skeleton(HandType::Right, poll_timestamp)
-                                .map(|s| {
-                                    tracking::to_openvr_ffi_hand_skeleton(
-                                        headset_config,
-                                        *HAND_RIGHT_ID,
-                                        &s,
-                                    )
-                                });
-
-                            (
-                                tracked.then_some(left_hand_skeleton).flatten(),
-                                tracked.then_some(right_hand_skeleton).flatten(),
-                                hand_skeleton_config.steamvr_input_2_0,
-                                hand_skeleton_config.predict,
-                            )
-                        } else {
-                            (None, None, false, false)
-                        };
-
                         let ffi_left_hand_data = FfiHandData {
                             controllerMotion: if let Some(motion) = &ffi_left_controller_motion {
                                 motion
                             } else {
                                 ptr::null()
                             },
-                            handSkeleton: if let Some(skeleton) = &ffi_left_hand_skeleton {
-                                skeleton
-                            } else {
-                                ptr::null()
-                            },
-                            isHandTracker: use_separate_hand_trackers
-                                && ffi_left_controller_motion.is_none()
-                                && ffi_left_hand_skeleton.is_some(),
-                            predictHandSkeleton: predict_hand_skeleton,
                         };
                         let ffi_right_hand_data = FfiHandData {
                             controllerMotion: if let Some(motion) = &ffi_right_controller_motion {
@@ -381,21 +325,8 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                             } else {
                                 ptr::null()
                             },
-                            handSkeleton: if let Some(skeleton) = &ffi_right_hand_skeleton {
-                                skeleton
-                            } else {
-                                ptr::null()
-                            },
-                            isHandTracker: use_separate_hand_trackers
-                                && ffi_right_controller_motion.is_none()
-                                && ffi_right_hand_skeleton.is_some(),
-                            predictHandSkeleton: predict_hand_skeleton,
                         };
 
-                        // There are two pairs of controllers/hand tracking devices registered in
-                        // OpenVR, two lefts and two rights. If enabled with use_separate_hand_trackers,
-                        // we select at runtime which device to use (selected for left and right hand
-                        // independently. Selection is done by setting deviceIsConnected.
                         unsafe {
                             SetTracking(
                                 poll_timestamp.as_nanos() as _,
@@ -476,17 +407,9 @@ extern "C" fn driver_ready_idle(set_default_chap: bool) {
 /// `instance_ptr` is a valid pointer to a `TrackedDevice` instance
 #[unsafe(export_name = "RegisterButtons")]
 pub unsafe extern "C" fn register_buttons(instance_ptr: *mut c_void, device_id: u64) {
-    let mapped_device_id = if device_id == *HAND_TRACKER_LEFT_ID {
-        *HAND_LEFT_ID
-    } else if device_id == *HAND_TRACKER_RIGHT_ID {
-        *HAND_RIGHT_ID
-    } else {
-        device_id
-    };
-
     for button_id in alvr_server_core::registered_button_set() {
         if let Some(info) = BUTTON_INFO.get(&button_id) {
-            if info.device_id == mapped_device_id {
+            if info.device_id == device_id {
                 unsafe { RegisterButton(instance_ptr, button_id) };
             }
         } else {

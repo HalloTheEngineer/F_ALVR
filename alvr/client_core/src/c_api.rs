@@ -434,15 +434,11 @@ pub extern "C" fn alvr_send_view_params(view_params: *const AlvrViewParams) {
     }
 }
 
-/// hand_skeleton:
-/// * outer ptr: array of 2 (can be null);
-/// * inner ptr: array of 26 (can be null if hand is absent)
 #[unsafe(no_mangle)]
 pub extern "C" fn alvr_send_tracking(
     poll_timestamp_ns: u64,
     device_motions: *const AlvrDeviceMotion,
     device_motions_count: u64,
-    hand_skeletons: *const *const AlvrPose,
 ) {
     let mut raw_motions = vec![AlvrDeviceMotion::default(); device_motions_count as _];
     unsafe {
@@ -467,38 +463,10 @@ pub extern "C" fn alvr_send_tracking(
         })
         .collect::<Vec<_>>();
 
-    let hand_skeletons = if !hand_skeletons.is_null() {
-        let hand_skeletons = unsafe { slice::from_raw_parts(hand_skeletons, 2) };
-        let hand_skeletons = hand_skeletons
-            .iter()
-            .map(|&hand_skeleton| {
-                (!hand_skeleton.is_null()).then(|| {
-                    let hand_skeleton = unsafe { slice::from_raw_parts(hand_skeleton, 26) };
-
-                    let mut array = [Pose::IDENTITY; 26];
-
-                    for (pose, capi_pose) in array.iter_mut().zip(hand_skeleton.iter()) {
-                        *pose = Pose {
-                            orientation: alvr_common::from_capi_quat(&capi_pose.orientation),
-                            position: Vec3::from_slice(&capi_pose.position),
-                        };
-                    }
-
-                    array
-                })
-            })
-            .collect::<Vec<_>>();
-
-        [hand_skeletons[0], hand_skeletons[1]]
-    } else {
-        [None, None]
-    };
-
     if let Some(context) = &*CLIENT_CORE_CONTEXT.lock() {
         context.send_tracking(TrackingData {
             poll_timestamp: Duration::from_nanos(poll_timestamp_ns),
             device_motions,
-            hand_skeletons,
         });
     }
 }
@@ -728,14 +696,8 @@ pub extern "C" fn alvr_render_lobby_opengl(
             renderer.render(
                 view_inputs,
                 [
-                    HandData {
-                        grip_motion: None,
-                        skeleton_joints: None,
-                    },
-                    HandData {
-                        grip_motion: None,
-                        skeleton_joints: None,
-                    },
+                    HandData { grip_motion: None },
+                    HandData { grip_motion: None },
                 ],
                 render_background,
                 false,

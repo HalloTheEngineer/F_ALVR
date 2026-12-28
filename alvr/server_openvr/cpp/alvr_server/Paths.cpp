@@ -4,8 +4,6 @@
 uint64_t HEAD_ID;
 uint64_t HAND_LEFT_ID;
 uint64_t HAND_RIGHT_ID;
-uint64_t HAND_TRACKER_LEFT_ID;
-uint64_t HAND_TRACKER_RIGHT_ID;
 
 uint64_t LEFT_A_TOUCH_ID;
 uint64_t LEFT_B_TOUCH_ID;
@@ -34,8 +32,6 @@ void init_paths() {
     HEAD_ID = PathStringToHash("/user/head");
     HAND_LEFT_ID = PathStringToHash("/user/hand/left");
     HAND_RIGHT_ID = PathStringToHash("/user/hand/right");
-    HAND_TRACKER_LEFT_ID = PathStringToHash("/user/hand_tracker/left");
-    HAND_TRACKER_RIGHT_ID = PathStringToHash("/user/hand_tracker/right");
 
     LEFT_A_TOUCH_ID = PathStringToHash("/user/hand/left/input/a/touch");
     LEFT_B_TOUCH_ID = PathStringToHash("/user/hand/left/input/b/touch");

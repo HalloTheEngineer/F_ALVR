@@ -81,7 +81,6 @@ public:
 
     std::unique_ptr<Hmd> hmd;
     std::unique_ptr<Controller> left_controller, right_controller;
-    std::unique_ptr<Controller> left_hand_tracker, right_hand_tracker;
     bool devices_initialized = false;
     bool shutdown_called = false;
 
@@ -108,8 +107,6 @@ public:
     virtual void Cleanup() override {
         Debug("DriverProvider::Cleanup");
 
-        this->left_hand_tracker.reset();
-        this->right_hand_tracker.reset();
         this->left_controller.reset();
         this->right_controller.reset();
         this->hmd.reset();
@@ -240,9 +237,7 @@ bool InitializeStreaming(Settings settings) {
 
         // Note: for controllers, hands and trackers don't bail out if registration fails
         if (Settings_Instance()->m_enableControllers) {
-            auto controllerSkeletonLevel = Settings_Instance()->m_useSeparateHandTrackers
-                ? vr::VRSkeletalTracking_Estimated
-                : vr::VRSkeletalTracking_Partial;
+            auto controllerSkeletonLevel = vr::VRSkeletalTracking_Partial;
 
             auto left_controller = new Controller(HAND_LEFT_ID, controllerSkeletonLevel);
             if (left_controller->register_device(true)) {
@@ -258,28 +253,6 @@ bool InitializeStreaming(Settings settings) {
                 g_driver_provider.tracked_devices.insert(
                     { HAND_RIGHT_ID, g_driver_provider.right_controller.get() }
                 );
-            }
-
-            if (Settings_Instance()->m_useSeparateHandTrackers) {
-                auto left_hand_tracker
-                    = new Controller(HAND_TRACKER_LEFT_ID, vr::VRSkeletalTracking_Full);
-                if (left_hand_tracker->register_device(true)) {
-                    g_driver_provider.left_hand_tracker
-                        = std::unique_ptr<Controller>(left_hand_tracker);
-                    g_driver_provider.tracked_devices.insert(
-                        { HAND_TRACKER_LEFT_ID, g_driver_provider.left_hand_tracker.get() }
-                    );
-                }
-
-                auto right_hand_tracker
-                    = new Controller(HAND_TRACKER_RIGHT_ID, vr::VRSkeletalTracking_Full);
-                if (right_hand_tracker->register_device(true)) {
-                    g_driver_provider.right_hand_tracker
-                        = std::unique_ptr<Controller>(right_hand_tracker);
-                    g_driver_provider.tracked_devices.insert(
-                        { HAND_TRACKER_RIGHT_ID, g_driver_provider.right_hand_tracker.get() }
-                    );
-                }
             }
         }
 
@@ -318,21 +291,9 @@ void SetTracking(
         g_driver_provider.hmd->OnPoseUpdated(targetTimestampNs, headMotion);
     }
 
-    if (g_driver_provider.left_hand_tracker) {
-        g_driver_provider.left_hand_tracker->OnPoseUpdate(
-            targetTimestampNs, controllerPoseTimeOffsetS, leftHandData
-        );
-    }
-
     if (g_driver_provider.left_controller) {
         g_driver_provider.left_controller->OnPoseUpdate(
             targetTimestampNs, controllerPoseTimeOffsetS, leftHandData
-        );
-    }
-
-    if (g_driver_provider.right_hand_tracker) {
-        g_driver_provider.right_hand_tracker->OnPoseUpdate(
-            targetTimestampNs, controllerPoseTimeOffsetS, rightHandData
         );
     }
 
@@ -400,16 +361,10 @@ void SetButton(unsigned long long buttonID, FfiButtonValue value) {
         if (g_driver_provider.left_controller) {
             g_driver_provider.left_controller->SetButton(buttonID, value);
         }
-        if (g_driver_provider.left_hand_tracker) {
-            g_driver_provider.left_hand_tracker->SetButton(buttonID, value);
-        }
     } else if (RIGHT_CONTROLLER_BUTTON_MAPPING.find(buttonID)
                != RIGHT_CONTROLLER_BUTTON_MAPPING.end()) {
         if (g_driver_provider.right_controller) {
             g_driver_provider.right_controller->SetButton(buttonID, value);
-        }
-        if (g_driver_provider.right_hand_tracker) {
-            g_driver_provider.right_hand_tracker->SetButton(buttonID, value);
         }
     }
 }

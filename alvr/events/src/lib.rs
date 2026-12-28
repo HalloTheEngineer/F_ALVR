@@ -1,4 +1,4 @@
-use alvr_common::{DeviceMotion, LogEntry, LogSeverity, Pose, info};
+use alvr_common::{DeviceMotion, LogEntry, LogSeverity, info};
 use alvr_packets::ButtonValue;
 use alvr_session::SessionConfig;
 use serde::{Deserialize, Serialize};
@@ -53,7 +53,6 @@ pub struct GraphStatistics {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct TrackingEvent {
     pub device_motions: Vec<(String, DeviceMotion)>,
-    pub hand_skeletons: [Option<[Pose; 26]>; 2],
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

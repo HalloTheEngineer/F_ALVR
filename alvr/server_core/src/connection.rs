@@ -96,7 +96,6 @@ pub fn compute_restart_settings_hash(
 ) -> u64 {
     let mut controller_is_tracker = false;
     let mut controller_profile = 0;
-    let mut use_separate_hand_trackers = false;
     let controllers_enabled = if let Switch::Enabled(config) = &settings.headset.controllers {
         controller_is_tracker =
             matches!(config.emulation_mode, ControllersEmulationMode::ViveTracker);
@@ -113,10 +112,6 @@ pub fn compute_restart_settings_hash(
             ControllersEmulationMode::PSVR2Sense => 60,
             ControllersEmulationMode::Custom { .. } => 500,
         };
-        use_separate_hand_trackers = config
-            .hand_skeleton
-            .as_option()
-            .is_some_and(|c| c.steamvr_input_2_0);
         true
     } else {
         false
@@ -239,7 +234,6 @@ pub fn compute_restart_settings_hash(
     controllers_enabled.hash(&mut h);
     controller_is_tracker.hash(&mut h);
     controller_profile.hash(&mut h);
-    use_separate_hand_trackers.hash(&mut h);
     // Body tracking
     // Misc
     settings.connection.minimum_idr_interval_ms.hash(&mut h);

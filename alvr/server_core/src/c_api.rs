@@ -3,7 +3,7 @@
 
 use crate::{
     SESSION_MANAGER, ServerCoreContext, ServerCoreEvent, ServerNegotiatedStreamingConfig,
-    logging_backend, tracking::HandType,
+    logging_backend,
 };
 use alvr_common::{
     AlvrCodecType, AlvrFoveatedEncodingParams, AlvrPose, AlvrViewParams, log,
@@ -31,12 +31,6 @@ pub struct AlvrDeviceMotion {
     pub pose: AlvrPose,
     pub linear_velocity: [f32; 3],
     pub angular_velocity: [f32; 3],
-}
-
-#[repr(u8)]
-pub enum AlvrHandType {
-    Left = 0,
-    Right = 1,
 }
 
 #[repr(C)]
@@ -349,33 +343,6 @@ pub unsafe extern "C" fn alvr_get_device_motion(
                 linear_velocity: motion.linear_velocity.to_array(),
                 angular_velocity: motion.angular_velocity.to_array(),
             };
-        }
-
-        true
-    } else {
-        false
-    }
-}
-
-/// out_skeleton must be an array of length 26
-/// Returns false if there is no tracking sample for the requested sample timestamp
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn alvr_get_hand_skeleton(
-    hand_type: AlvrHandType,
-    sample_timestamp_ns: u64,
-    out_skeleton: *mut AlvrPose,
-) -> bool {
-    if let Some(context) = &*SERVER_CORE_CONTEXT.read()
-        && let Some(skeleton) = context.get_hand_skeleton(
-            match hand_type {
-                AlvrHandType::Left => HandType::Left,
-                AlvrHandType::Right => HandType::Right,
-            },
-            Duration::from_nanos(sample_timestamp_ns),
-        )
-    {
-        for (i, joint_pose) in skeleton.iter().enumerate() {
-            unsafe { *out_skeleton.add(i) = alvr_common::to_capi_pose(joint_pose) };
         }
 
         true

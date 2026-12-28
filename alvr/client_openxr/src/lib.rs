@@ -1,5 +1,4 @@
 mod c_api;
-mod extra_extensions;
 mod graphics;
 mod interaction;
 mod lobby;
@@ -192,10 +191,7 @@ pub fn entry_point() {
     let mut selected_exts = xr::ExtensionSet::default();
     #[cfg(not(feature = "lite"))]
     {
-        // Tracking and passthrough extensions are useless for controller based games. Without
-        // them the runtime does not set up the corresponding trackers.
         selected_exts.bd_controller_interaction = true;
-        selected_exts.ext_hand_tracking = true;
     }
     selected_exts.ext_local_floor = true;
     selected_exts.ext_performance_settings = true;
@@ -213,24 +209,11 @@ pub fn entry_point() {
     }
     selected_exts.khr_convert_timespec_time = true;
     selected_exts.khr_opengl_es_enable = true;
-    selected_exts.meta_simultaneous_hands_and_controllers = true;
 
     selected_exts = selected_exts.intersection(&available_exts);
 
     let available_layers = xr_entry.enumerate_layers().unwrap();
     info!("OpenXR available layers: {available_layers:#?}");
-
-    let other_exts = selected_exts
-        .other
-        .iter()
-        .map(|vec| {
-            CStr::from_bytes_with_nul(vec)
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .to_owned()
-        })
-        .collect::<Vec<_>>();
 
     let xr_instance = xr_entry
         .create_instance(
@@ -338,7 +321,6 @@ pub fn entry_point() {
 
         let interaction_context = Arc::new(RwLock::new(InteractionContext::new(
             xr_session.clone(),
-            other_exts.clone(),
             xr_system,
             platform,
         )));

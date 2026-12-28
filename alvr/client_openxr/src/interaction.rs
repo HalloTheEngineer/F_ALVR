@@ -67,21 +67,6 @@ fn get_controller_offset(platform: Platform, is_right_hand: bool) -> Pose {
     }
 }
 
-fn check_ext_object<T>(name: &str, result: xr::Result<T>) -> Option<T> {
-    match result {
-        Ok(obj) => Some(obj),
-        Err(xr::sys::Result::ERROR_FEATURE_UNSUPPORTED) => {
-            warn!("Cannot create unsupported {name}");
-            None
-        }
-        Err(xr::sys::Result::ERROR_EXTENSION_NOT_PRESENT) => None,
-        Err(e) => {
-            warn!("Failed to create {name}: {e}");
-            None
-        }
-    }
-}
-
 pub enum ButtonAction {
     Binary(xr::Action<bool>),
     Scalar(xr::Action<f32>),
@@ -101,14 +86,9 @@ pub struct HandInteraction {
     pub aim_space: xr::Space,
 
     pub vibration_action: xr::Action<xr::Haptic>,
-    pub skeleton_tracker: Option<xr::HandTracker>,
 }
 
 pub struct InteractionContext {
-    xr_session: xr::Session<xr::OpenGlEs>,
-    xr_system: xr::SystemId,
-    extra_extensions: Vec<String>,
-    platform: Platform,
     pub action_set: xr::ActionSet,
     pub button_actions: HashMap<u64, ButtonAction>,
     pub hands_interaction: [HandInteraction; 2],
@@ -117,8 +97,7 @@ pub struct InteractionContext {
 impl InteractionContext {
     pub fn new(
         xr_session: xr::Session<xr::OpenGlEs>,
-        extra_extensions: Vec<String>,
-        xr_system: xr::SystemId,
+        _xr_system: xr::SystemId,
         platform: Platform,
     ) -> Self {
         let xr_instance = xr_session.instance();
@@ -260,22 +239,9 @@ impl InteractionContext {
             .create_space(&xr_session, xr::Path::NULL, xr::Posef::IDENTITY)
             .unwrap();
 
-        let left_hand_tracker = check_ext_object(
-            "HandTracker (left)",
-            xr_session.create_hand_tracker(xr::Hand::LEFT),
-        );
-        let right_hand_tracker = check_ext_object(
-            "HandTracker (right)",
-            xr_session.create_hand_tracker(xr::Hand::RIGHT),
-        );
-
         xr_session.attach_action_sets(&[&action_set]).unwrap();
 
         Self {
-            xr_session,
-            xr_system,
-            extra_extensions,
-            platform,
             action_set,
             button_actions,
             hands_interaction: [
@@ -288,7 +254,6 @@ impl InteractionContext {
                     aim_action: left_aim_action,
                     aim_space: left_aim_space,
                     vibration_action: left_vibration_action,
-                    skeleton_tracker: left_hand_tracker,
                 },
                 HandInteraction {
                     controllers_profile_id,
@@ -299,7 +264,6 @@ impl InteractionContext {
                     aim_action: right_aim_action,
                     aim_space: right_aim_space,
                     vibration_action: right_vibration_action,
-                    skeleton_tracker: right_hand_tracker,
                 },
             ],
         }
@@ -434,10 +398,8 @@ pub fn get_hand_data(
     future_time: Duration,
     hand_source: &HandInteraction,
     last_controller_pose: &mut Pose,
-    last_palm_pose: &mut Pose,
 ) -> HandData {
     let xr_time = crate::to_xr_time(time);
-    let xr_now = crate::xr_runtime_now(xr_session.instance()).unwrap_or(xr_time);
 
     let grip_motion = if hand_source
         .grip_action
@@ -497,44 +459,7 @@ pub fn get_hand_data(
         None
     };
 
-    let skeleton_joints = if let Some(tracker) = &hand_source.skeleton_tracker
-        && let Some(joint_locations) = reference_space
-            .locate_hand_joints(tracker, xr_now)
-            .ok()
-            .flatten()
-    {
-        if joint_locations[0]
-            .location_flags
-            .contains(xr::SpaceLocationFlags::ORIENTATION_VALID)
-        {
-            last_palm_pose.orientation = crate::from_xr_quat(joint_locations[0].pose.orientation);
-        }
-
-        if joint_locations[0]
-            .location_flags
-            .contains(xr::SpaceLocationFlags::POSITION_VALID)
-        {
-            last_palm_pose.position = crate::from_xr_vec3(joint_locations[0].pose.position);
-        }
-
-        let mut joints: [_; 26] = joint_locations
-            .iter()
-            .map(|j| crate::from_xr_pose(j.pose))
-            .collect::<Vec<_>>()
-            .try_into()
-            .unwrap();
-
-        joints[0] = *last_palm_pose;
-
-        Some(joints)
-    } else {
-        None
-    };
-
-    HandData {
-        grip_motion,
-        skeleton_joints,
-    }
+    HandData { grip_motion }
 }
 
 pub fn update_buttons(

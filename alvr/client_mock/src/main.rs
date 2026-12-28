@@ -173,7 +173,6 @@ fn tracking_thread(
                     angular_velocity: Vec3::ZERO,
                 },
             )],
-            hand_skeletons: [None, None],
         });
 
         drop(input_lock);

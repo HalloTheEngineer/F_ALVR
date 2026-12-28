@@ -57,33 +57,6 @@ const FAST_BORDER_OFFSETS: [IVec2; 8] = [
 ];
 const MAX_BORDER_OFFSET: i32 = 3;
 
-const HAND_SKELETON_BONES: [(usize, usize); 19] = [
-    // Thumb
-    (2, 3),
-    (3, 4),
-    (4, 5),
-    // Index
-    (6, 7),
-    (7, 8),
-    (8, 9),
-    (9, 10),
-    // Middle
-    (11, 12),
-    (12, 13),
-    (13, 14),
-    (14, 15),
-    // Ring
-    (16, 17),
-    (17, 18),
-    (18, 19),
-    (19, 20),
-    // Pinky
-    (21, 22),
-    (22, 23),
-    (23, 24),
-    (24, 25),
-];
-
 fn create_pipeline(
     device: &Device,
     label: &str,
@@ -147,7 +120,6 @@ pub struct LobbyViewParams {
 pub struct LobbyRenderer {
     context: Rc<GraphicsContext>,
     quad_pipeline: RenderPipeline,
-    line_pipeline: RenderPipeline,
     hud_texture: Texture,
     bind_group: BindGroup,
     render_targets: [Vec<TextureView>; 2],
@@ -196,15 +168,6 @@ impl LobbyRenderer {
             PrimitiveTopology::TriangleStrip,
         );
 
-        let line_pipeline = create_pipeline(
-            device,
-            "lobby_line",
-            &[],
-            LINE_IMMEDIATE_SIZE,
-            include_wgsl!("../resources/lobby_line.wgsl"),
-            PrimitiveTopology::LineList,
-        );
-
         let bind_group = device.create_bind_group(&BindGroupDescriptor {
             label: None,
             layout: &bind_group_layout,
@@ -236,7 +199,6 @@ impl LobbyRenderer {
         let this = Self {
             context,
             quad_pipeline,
-            line_pipeline,
             hud_texture,
             bind_group,
             render_targets,
@@ -458,25 +420,8 @@ impl LobbyRenderer {
                 }
             }
 
-            // Render hands and body skeleton
-            pass.set_pipeline(&self.line_pipeline);
+            // Render hands
             for data in &hand_data {
-                if let Some(skeleton) = data.skeleton_joints {
-                    pass.set_immediates(COLOR_CONST_OFFSET, &[255, 255, 255, 255]);
-
-                    for (joint1_idx, joint2_idx) in HAND_SKELETON_BONES {
-                        let j1_pose = skeleton[joint1_idx];
-                        let j2_pose = skeleton[joint2_idx];
-
-                        let transform = Mat4::from_scale_rotation_translation(
-                            Vec3::ONE * Vec3::distance(j1_pose.position, j2_pose.position),
-                            j1_pose.orientation,
-                            j1_pose.position,
-                        );
-                        transform_draw(&mut pass, view_proj * transform, 2);
-                    }
-                }
-
                 if let Some(motion) = data.grip_motion {
                     draw_crosshair(
                         &mut pass,

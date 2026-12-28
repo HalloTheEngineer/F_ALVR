@@ -19,12 +19,6 @@ use std::{
 
 const DEG_TO_RAD: f32 = PI / 180.0;
 
-#[derive(Debug)]
-pub enum HandType {
-    Left = 0,
-    Right = 1,
-}
-
 // todo: Move this struct to Settings and use it for every tracked device
 #[derive(Default)]
 struct MotionConfig {
@@ -38,7 +32,6 @@ pub struct TrackingManager {
     last_head_pose: Pose,             // client's reference space
     inverse_recentering_origin: Pose, // client's reference space
     device_motions_history: HashMap<u64, VecDeque<(Duration, DeviceMotion)>>,
-    hand_skeletons_history: [VecDeque<(Duration, [Pose; 26])>; 2],
     max_history_size: usize,
 }
 
@@ -48,7 +41,6 @@ impl TrackingManager {
             last_head_pose: Pose::IDENTITY,
             inverse_recentering_origin: Pose::IDENTITY,
             device_motions_history: HashMap::new(),
-            hand_skeletons_history: [VecDeque::new(), VecDeque::new()],
             max_history_size,
         }
     }
@@ -86,10 +78,6 @@ impl TrackingManager {
             orientation,
         }
         .inverse();
-    }
-
-    pub fn recenter_pose(&self, pose: Pose) -> Pose {
-        self.inverse_recentering_origin * pose
     }
 
     pub fn recenter_motion(&self, motion: DeviceMotion) -> DeviceMotion {
@@ -244,36 +232,6 @@ impl TrackingManager {
                 )
             }
         }
-    }
-
-    pub fn report_hand_skeleton(
-        &mut self,
-        hand_type: HandType,
-        timestamp: Duration,
-        mut skeleton: [Pose; 26],
-    ) {
-        for pose in &mut skeleton {
-            *pose = self.recenter_pose(*pose);
-        }
-
-        let skeleton_history = &mut self.hand_skeletons_history[hand_type as usize];
-
-        skeleton_history.push_back((timestamp, skeleton));
-
-        if skeleton_history.len() > self.max_history_size {
-            skeleton_history.pop_front();
-        }
-    }
-
-    pub fn get_hand_skeleton(
-        &self,
-        hand_type: HandType,
-        sample_timestamp: Duration,
-    ) -> Option<&[Pose; 26]> {
-        self.hand_skeletons_history[hand_type as usize]
-            .iter()
-            .find(|(timestamp, _)| *timestamp == sample_timestamp)
-            .map(|(_, skeleton)| skeleton)
     }
 
     pub fn unrecenter_view_params(&self, view_params: &mut [ViewParams; 2]) {
@@ -444,13 +402,6 @@ pub fn tracking_loop(
                 &tracking.device_motions,
             );
 
-            if let Some(skeleton) = tracking.hand_skeletons[0] {
-                tracking_manager_lock.report_hand_skeleton(HandType::Left, timestamp, skeleton);
-            }
-            if let Some(skeleton) = tracking.hand_skeletons[1] {
-                tracking_manager_lock.report_hand_skeleton(HandType::Right, timestamp, skeleton);
-            }
-
             // Saber resistance: haptic cue that grows with the deviation of the controller up
             // axis from vertical. Silenced while swinging fast, so it only acts as a positioning
             // cue between swings.
@@ -522,7 +473,6 @@ pub fn tracking_loop(
 
                 alvr_events::send_event(EventType::Tracking(Box::new(TrackingEvent {
                     device_motions,
-                    hand_skeletons: tracking.hand_skeletons,
                 })))
             }
         };

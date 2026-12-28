@@ -31,16 +31,8 @@ struct FfiViewParams {
     FfiFov fov;
 };
 
-struct FfiHandSkeleton {
-    float jointPositions[31][3];
-    FfiQuat jointRotations[31];
-};
-
 struct FfiHandData {
     const FfiDeviceMotion* controllerMotion;
-    const FfiHandSkeleton* handSkeleton;
-    bool isHandTracker;
-    bool predictHandSkeleton;
 };
 
 enum FfiOpenvrPropertyType {
@@ -164,7 +156,6 @@ struct Settings {
 
     bool m_enableControllers;
     bool m_controllerIsTracker = false;
-    bool m_useSeparateHandTrackers = false;
 };
 
 extern "C" const unsigned char* FRAME_RENDER_VS_CSO_PTR;

@@ -58,7 +58,7 @@ bool Controller::activate() {
         vr::VRScalarUnits_NormalizedOneSided
     );
 
-    if (this->device_id == HAND_LEFT_ID || this->device_id == HAND_TRACKER_LEFT_ID) {
+    if (this->device_id == HAND_LEFT_ID) {
         vr_driver_input->CreateSkeletonComponent(
             this->prop_container,
             "/input/skeleton/left",
@@ -178,23 +178,15 @@ bool Controller::OnPoseUpdate(uint64_t targetTimestampNs, float predictionS, Ffi
     }
 
     auto controllerMotion = handData.controllerMotion;
-    auto handSkeleton = handData.handSkeleton;
 
-    bool enabledAsHandTracker = handData.isHandTracker
-        && (device_id == HAND_TRACKER_LEFT_ID || device_id == HAND_TRACKER_RIGHT_ID);
-    bool enabledAsController
-        = !handData.isHandTracker && (device_id == HAND_LEFT_ID || device_id == HAND_RIGHT_ID);
-    bool enabled = (controllerMotion != nullptr || handSkeleton != nullptr)
-        && (enabledAsHandTracker || enabledAsController);
+    bool enabledAsController = device_id == HAND_LEFT_ID || device_id == HAND_RIGHT_ID;
+    bool enabled = controllerMotion != nullptr && enabledAsController;
 
     Debug(
-        "%s %s: enabled: %d, ctrl: %d, hand: %d",
-        (device_id == HAND_TRACKER_LEFT_ID || device_id == HAND_TRACKER_RIGHT_ID) ? "hand tracker"
-                                                                                  : "controller",
-        (device_id == HAND_TRACKER_LEFT_ID || device_id == HAND_LEFT_ID) ? "left" : "right",
+        "%s: enabled: %d, ctrl: %d",
+        (device_id == HAND_LEFT_ID) ? "left" : "right",
         enabled,
-        handData.controllerMotion != nullptr,
-        handData.handSkeleton != nullptr
+        handData.controllerMotion != nullptr
     );
 
     auto vr_driver_input = vr::VRDriverInput();
@@ -228,39 +220,6 @@ bool Controller::OnPoseUpdate(uint64_t targetTimestampNs, float predictionS, Ffi
         pose.vecAngularVelocity[0] = m->angularVelocity[0];
         pose.vecAngularVelocity[1] = m->angularVelocity[1];
         pose.vecAngularVelocity[2] = m->angularVelocity[2];
-    } else if (handSkeleton != nullptr) {
-        auto r = handSkeleton->jointRotations[0];
-        pose.qRotation = HmdQuaternion_Init(r.w, r.x, r.y, r.z);
-
-        auto p = handSkeleton->jointPositions[0];
-        pose.vecPosition[0] = p[0];
-        pose.vecPosition[1] = p[1];
-        pose.vecPosition[2] = p[2];
-
-        // If possible, use the last stored m_pose and timestamp
-        // to calculate the velocities of the current pose.
-        double linearVelocity[3] = { 0.0, 0.0, 0.0 };
-        vr::HmdVector3d_t angularVelocity = { 0.0, 0.0, 0.0 };
-
-        if (handData.predictHandSkeleton && this->last_pose.poseIsValid) {
-            double dt = ((double)targetTimestampNs - (double)m_poseTargetTimestampNs) / NS_PER_S;
-
-            if (dt > 0.0) {
-                linearVelocity[0] = (pose.vecPosition[0] - this->last_pose.vecPosition[0]) / dt;
-                linearVelocity[1] = (pose.vecPosition[1] - this->last_pose.vecPosition[1]) / dt;
-                linearVelocity[2] = (pose.vecPosition[2] - this->last_pose.vecPosition[2]) / dt;
-                angularVelocity
-                    = AngularVelocityBetweenQuats(this->last_pose.qRotation, pose.qRotation, dt);
-            }
-        }
-
-        pose.vecVelocity[0] = linearVelocity[0];
-        pose.vecVelocity[1] = linearVelocity[1];
-        pose.vecVelocity[2] = linearVelocity[2];
-
-        pose.vecAngularVelocity[0] = angularVelocity.v[0];
-        pose.vecAngularVelocity[1] = angularVelocity.v[1];
-        pose.vecAngularVelocity[2] = angularVelocity.v[2];
     }
 
     pose.poseTimeOffset = predictionS;
@@ -272,73 +231,7 @@ bool Controller::OnPoseUpdate(uint64_t targetTimestampNs, float predictionS, Ffi
     // Early return to skip updating the skeleton
     if (!enabled) {
         return false;
-    } else if (handSkeleton != nullptr) {
-        vr::VRBoneTransform_t boneTransform[SKELETON_BONE_COUNT] = {};
-
-        boneTransform[0].orientation.w = 1.0;
-        boneTransform[0].orientation.x = 0.0;
-        boneTransform[0].orientation.y = 0.0;
-        boneTransform[0].orientation.z = 0.0;
-        boneTransform[0].position.v[0] = 0.0;
-        boneTransform[0].position.v[1] = 0.0;
-        boneTransform[0].position.v[2] = 0.0;
-        boneTransform[0].position.v[3] = 1.0;
-
-        // NB: start from index 1 to skip the root bone
-        for (int j = 1; j < 31; j++) {
-            boneTransform[j].orientation.w = handSkeleton->jointRotations[j].w;
-            boneTransform[j].orientation.x = handSkeleton->jointRotations[j].x;
-            boneTransform[j].orientation.y = handSkeleton->jointRotations[j].y;
-            boneTransform[j].orientation.z = handSkeleton->jointRotations[j].z;
-            boneTransform[j].position.v[0] = handSkeleton->jointPositions[j][0];
-            boneTransform[j].position.v[1] = handSkeleton->jointPositions[j][1];
-            boneTransform[j].position.v[2] = handSkeleton->jointPositions[j][2];
-            boneTransform[j].position.v[3] = 1.0;
-        }
-
-        vr_driver_input->UpdateSkeletonComponent(
-            m_compSkeleton,
-            vr::VRSkeletalMotionRange_WithController,
-            boneTransform,
-            SKELETON_BONE_COUNT
-        );
-        vr_driver_input->UpdateSkeletonComponent(
-            m_compSkeleton,
-            vr::VRSkeletalMotionRange_WithoutController,
-            boneTransform,
-            SKELETON_BONE_COUNT
-        );
-
-        float rotThumb = (handSkeleton->jointRotations[2].z + handSkeleton->jointRotations[2].y
-                          + handSkeleton->jointRotations[3].z + handSkeleton->jointRotations[3].y
-                          + handSkeleton->jointRotations[4].z + handSkeleton->jointRotations[4].y)
-            * 0.67f;
-        float rotIndex = (handSkeleton->jointRotations[7].z + handSkeleton->jointRotations[8].z
-                          + handSkeleton->jointRotations[9].z)
-            * 0.67f;
-        float rotMiddle = (handSkeleton->jointRotations[12].z + handSkeleton->jointRotations[13].z
-                           + handSkeleton->jointRotations[14].z)
-            * 0.67f;
-        float rotRing = (handSkeleton->jointRotations[17].z + handSkeleton->jointRotations[18].z
-                         + handSkeleton->jointRotations[19].z)
-            * 0.67f;
-        float rotPinky = (handSkeleton->jointRotations[22].z + handSkeleton->jointRotations[23].z
-                          + handSkeleton->jointRotations[24].z)
-            * 0.67f;
-
-        vr_driver_input->UpdateScalarComponent(
-            m_buttonHandles[ALVR_INPUT_FINGER_INDEX], rotIndex, 0.0
-        );
-        vr_driver_input->UpdateScalarComponent(
-            m_buttonHandles[ALVR_INPUT_FINGER_MIDDLE], rotMiddle, 0.0
-        );
-        vr_driver_input->UpdateScalarComponent(
-            m_buttonHandles[ALVR_INPUT_FINGER_RING], rotRing, 0.0
-        );
-        vr_driver_input->UpdateScalarComponent(
-            m_buttonHandles[ALVR_INPUT_FINGER_PINKY], rotPinky, 0.0
-        );
-    } else if (controllerMotion != nullptr) {
+    } else {
         if (m_lastThumbTouch != m_currentThumbTouch) {
             m_thumbTouchAnimationProgress += 1.f / ANIMATION_FRAME_COUNT;
             if (m_thumbTouchAnimationProgress > 1.f) {
