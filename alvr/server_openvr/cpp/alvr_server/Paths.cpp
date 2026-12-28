@@ -6,14 +6,6 @@ uint64_t HAND_LEFT_ID;
 uint64_t HAND_RIGHT_ID;
 uint64_t HAND_TRACKER_LEFT_ID;
 uint64_t HAND_TRACKER_RIGHT_ID;
-uint64_t BODY_CHEST_ID;
-uint64_t BODY_HIPS_ID;
-uint64_t BODY_LEFT_ELBOW_ID;
-uint64_t BODY_RIGHT_ELBOW_ID;
-uint64_t BODY_LEFT_KNEE_ID;
-uint64_t BODY_LEFT_FOOT_ID;
-uint64_t BODY_RIGHT_KNEE_ID;
-uint64_t BODY_RIGHT_FOOT_ID;
 
 uint64_t LEFT_A_TOUCH_ID;
 uint64_t LEFT_B_TOUCH_ID;
@@ -34,7 +26,6 @@ uint64_t RIGHT_TRIGGER_TOUCH_ID;
 uint64_t RIGHT_TRIGGER_VALUE_ID;
 uint64_t RIGHT_SQUEEZE_VALUE_ID;
 
-std::set<uint64_t> BODY_IDS;
 std::map<uint64_t, ButtonInfo> LEFT_CONTROLLER_BUTTON_MAPPING;
 std::map<uint64_t, ButtonInfo> RIGHT_CONTROLLER_BUTTON_MAPPING;
 std::map<uint64_t, std::vector<uint64_t>> ALVR_TO_STEAMVR_PATH_IDS;
@@ -45,14 +36,6 @@ void init_paths() {
     HAND_RIGHT_ID = PathStringToHash("/user/hand/right");
     HAND_TRACKER_LEFT_ID = PathStringToHash("/user/hand_tracker/left");
     HAND_TRACKER_RIGHT_ID = PathStringToHash("/user/hand_tracker/right");
-    BODY_CHEST_ID = PathStringToHash("/user/body/chest");
-    BODY_HIPS_ID = PathStringToHash("/user/body/waist");
-    BODY_LEFT_ELBOW_ID = PathStringToHash("/user/body/left_elbow");
-    BODY_RIGHT_ELBOW_ID = PathStringToHash("/user/body/right_elbow");
-    BODY_LEFT_KNEE_ID = PathStringToHash("/user/body/left_knee");
-    BODY_LEFT_FOOT_ID = PathStringToHash("/user/body/left_foot");
-    BODY_RIGHT_KNEE_ID = PathStringToHash("/user/body/right_knee");
-    BODY_RIGHT_FOOT_ID = PathStringToHash("/user/body/right_foot");
 
     LEFT_A_TOUCH_ID = PathStringToHash("/user/hand/left/input/a/touch");
     LEFT_B_TOUCH_ID = PathStringToHash("/user/hand/left/input/b/touch");
@@ -73,14 +56,6 @@ void init_paths() {
     RIGHT_TRIGGER_VALUE_ID = PathStringToHash("/user/hand/right/input/trigger/value");
     RIGHT_SQUEEZE_VALUE_ID = PathStringToHash("/user/hand/right/input/squeeze/value");
 
-    BODY_IDS.insert(BODY_CHEST_ID);
-    BODY_IDS.insert(BODY_HIPS_ID);
-    BODY_IDS.insert(BODY_LEFT_ELBOW_ID);
-    BODY_IDS.insert(BODY_RIGHT_ELBOW_ID);
-    BODY_IDS.insert(BODY_LEFT_KNEE_ID);
-    BODY_IDS.insert(BODY_LEFT_FOOT_ID);
-    BODY_IDS.insert(BODY_RIGHT_KNEE_ID);
-    BODY_IDS.insert(BODY_RIGHT_FOOT_ID);
 
     LEFT_CONTROLLER_BUTTON_MAPPING.insert(
         { PathStringToHash("/user/hand/left/input/system/click"),

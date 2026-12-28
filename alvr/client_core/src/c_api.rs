@@ -499,7 +499,6 @@ pub extern "C" fn alvr_send_tracking(
             poll_timestamp: Duration::from_nanos(poll_timestamp_ns),
             device_motions,
             hand_skeletons,
-            body: None,
         });
     }
 }
@@ -731,17 +730,13 @@ pub extern "C" fn alvr_render_lobby_opengl(
                 [
                     HandData {
                         grip_motion: None,
-                        detached_grip_motion: None,
                         skeleton_joints: None,
                     },
                     HandData {
                         grip_motion: None,
-                        detached_grip_motion: None,
                         skeleton_joints: None,
                     },
                 ],
-                None,
-                vec![],
                 render_background,
                 false,
             );

@@ -26,9 +26,7 @@ use alvr_packets::{ButtonValue, Haptics};
 use alvr_server_core::{
     HandType, ServerCoreContext, ServerCoreEvent, ServerNegotiatedStreamingConfig,
 };
-use alvr_session::{
-    BodyTrackingSinkConfig, CodecType, ControllersConfig, ControllersEmulationMode,
-};
+use alvr_session::{CodecType, ControllersConfig, ControllersEmulationMode};
 use std::{
     collections::VecDeque,
     ffi::{CString, OsStr, c_char, c_void},
@@ -85,22 +83,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
         } else {
             (false, false, false)
         };
-
-    let body_tracking_vive_enabled =
-        if let Switch::Enabled(config) = &settings.headset.body_tracking {
-            matches!(config.sink, BodyTrackingSinkConfig::FakeViveTracker)
-        } else if let Switch::Enabled(config) = &settings.headset.multimodal_tracking {
-            config.detached_controllers_steamvr_sink
-        } else {
-            false
-        };
-
-    let body_tracking_has_legs = settings
-        .headset
-        .body_tracking
-        .as_option()
-        .map(|c| c.sources.meta.prefer_full_body)
-        .unwrap_or(false);
 
     let foveated_encoding = negotiated.and_then(|n| n.foveated_encoding);
     let foveation_params = foveated_encoding.unwrap_or_default();
@@ -219,8 +201,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
         m_enableLinuxAsyncReprojection: settings.extra.patches.linux_async_reprojection,
         m_enableControllers: controllers_enabled,
         m_controllerIsTracker: controller_is_tracker,
-        m_enableBodyTrackingFakeVive: body_tracking_vive_enabled,
-        m_bodyTrackingHasLegs: body_tracking_has_legs,
         m_useSeparateHandTrackers: use_separate_hand_trackers,
     }
 }
@@ -277,13 +257,8 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                     let headset_config = &alvr_server_core::settings().headset;
 
                     let controllers_config = headset_config.controllers.clone().into_option();
-                    let track_body = headset_config.body_tracking.enabled();
 
                     let tracked = controllers_config.as_ref().is_some_and(|c| c.tracked);
-                    let detached_controllers = headset_config
-                        .multimodal_tracking
-                        .as_option()
-                        .is_some_and(|c| c.detached_controllers_steamvr_sink);
 
                     if let Some(context) = &*SERVER_CORE_CONTEXT.read() {
                         let target_timestamp =
@@ -417,20 +392,6 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                             predictHandSkeleton: predict_hand_skeleton,
                         };
 
-                        let ffi_body_tracker_motions = if track_body || detached_controllers {
-                            tracking::BODY_TRACKER_IDS
-                                .iter()
-                                .filter_map(|id| {
-                                    Some(tracking::to_ffi_motion(
-                                        *id,
-                                        context.get_device_motion(*id, poll_timestamp)?,
-                                    ))
-                                })
-                                .collect::<Vec<_>>()
-                        } else {
-                            vec![]
-                        };
-
                         // There are two pairs of controllers/hand tracking devices registered in
                         // OpenVR, two lefts and two rights. If enabled with use_separate_hand_trackers,
                         // we select at runtime which device to use (selected for left and right hand
@@ -442,8 +403,6 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                                 ffi_head_motion,
                                 ffi_left_hand_data,
                                 ffi_right_hand_data,
-                                ffi_body_tracker_motions.as_ptr(),
-                                ffi_body_tracker_motions.len() as i32,
                             )
                         };
                     }

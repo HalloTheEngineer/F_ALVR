@@ -1,9 +1,3 @@
-mod body;
-mod vmc;
-
-pub use body::*;
-pub use vmc::*;
-
 use crate::{
     ConnectionContext, SESSION_MANAGER, ServerCoreEvent, connection::STREAMING_RECV_TIMEOUT,
 };
@@ -14,10 +8,7 @@ use alvr_common::{
 };
 use alvr_events::{EventType, TrackingEvent};
 use alvr_packets::{Haptics, TrackingData};
-use alvr_session::{
-    BodyTrackingConfig, HeadsetConfig, PredictionMode, RecenteringMode, Settings, VMCConfig,
-    settings_schema::Switch,
-};
+use alvr_session::{HeadsetConfig, PredictionMode, RecenteringMode, settings_schema::Switch};
 use alvr_sockets::StreamReceiver;
 use std::{
     cmp::Ordering,
@@ -114,16 +105,6 @@ impl TrackingManager {
     ) {
         let mut device_motion_configs = HashMap::new();
         device_motion_configs.insert(*inp::HEAD_ID, MotionConfig::default());
-        device_motion_configs.extend([
-            (*inp::BODY_CHEST_ID, MotionConfig::default()),
-            (*inp::BODY_HIPS_ID, MotionConfig::default()),
-            (*inp::BODY_LEFT_ELBOW_ID, MotionConfig::default()),
-            (*inp::BODY_RIGHT_ELBOW_ID, MotionConfig::default()),
-            (*inp::BODY_LEFT_KNEE_ID, MotionConfig::default()),
-            (*inp::BODY_LEFT_FOOT_ID, MotionConfig::default()),
-            (*inp::BODY_RIGHT_KNEE_ID, MotionConfig::default()),
-            (*inp::BODY_RIGHT_FOOT_ID, MotionConfig::default()),
-        ]);
 
         if let Switch::Enabled(controllers) = &headset_config.controllers {
             device_motion_configs.insert(
@@ -408,24 +389,9 @@ fn quadratic_predict(
 
 pub fn tracking_loop(
     ctx: &ConnectionContext,
-    initial_settings: Settings,
     mut tracking_receiver: StreamReceiver<TrackingData>,
     is_streaming: impl Fn() -> bool,
 ) {
-    let mut body_tracking_sink = initial_settings
-        .headset
-        .body_tracking
-        .into_option()
-        .and_then(|config| {
-            BodyTrackingSink::new(config.sink, initial_settings.connection.osc_local_port).ok()
-        });
-
-    let mut vmc_sink = initial_settings
-        .headset
-        .vmc
-        .into_option()
-        .and_then(|config| VMCSink::new(config).ok());
-
     let mut last_resistance_haptic_instant: [Option<Instant>; 2] = [None, None];
 
     while is_streaming() {
@@ -459,20 +425,6 @@ pub fn tracking_loop(
             let mut tracking_manager_lock = ctx.tracking_manager.write();
             let session_manager_lock = SESSION_MANAGER.read();
             let headset_config = &session_manager_lock.settings().headset;
-
-            tracking.device_motions.extend_from_slice(
-                &body::get_default_body_trackers_from_detached_controllers(
-                    &tracking.device_motions,
-                ),
-            );
-            tracking.device_motions.extend_from_slice(
-                &body::get_default_body_trackers_from_motion_trackers_bd(&tracking.device_motions),
-            );
-            if let Some(skeleton) = &tracking.body {
-                tracking
-                    .device_motions
-                    .extend_from_slice(&body::extract_default_trackers(skeleton));
-            }
 
             device_motion_keys = tracking
                 .device_motions
@@ -580,63 +532,6 @@ pub fn tracking_loop(
                 poll_timestamp: tracking.poll_timestamp,
             })
             .ok();
-
-        let publish_vmc = matches!(
-            SESSION_MANAGER.read().settings().headset.vmc,
-            Switch::Enabled(VMCConfig { publish: true, .. })
-        );
-        if publish_vmc {
-            let orientation_correction = matches!(
-                SESSION_MANAGER.read().settings().headset.vmc,
-                Switch::Enabled(VMCConfig {
-                    orientation_correction: true,
-                    ..
-                })
-            );
-
-            if let Some(sink) = &mut vmc_sink {
-                let tracking_manager_lock = ctx.tracking_manager.read();
-                let device_motions = device_motion_keys
-                    .iter()
-                    .map(move |id| {
-                        (
-                            *id,
-                            tracking_manager_lock
-                                .get_device_motion(*id, timestamp, false)
-                                .unwrap(),
-                        )
-                    })
-                    .collect::<Vec<(u64, DeviceMotion)>>();
-
-                if let Some(skeleton) = tracking.hand_skeletons[0] {
-                    sink.send_hand_tracking(HandType::Left, &skeleton, orientation_correction);
-                }
-                if let Some(skeleton) = tracking.hand_skeletons[1] {
-                    sink.send_hand_tracking(HandType::Right, &skeleton, orientation_correction);
-                }
-                sink.send_tracking(&device_motions, orientation_correction);
-            }
-        }
-
-        let track_body = matches!(
-            SESSION_MANAGER.read().settings().headset.body_tracking,
-            Switch::Enabled(BodyTrackingConfig { tracked: true, .. })
-        );
-        if track_body && let Some(sink) = &mut body_tracking_sink {
-            let tracking_manager_lock = ctx.tracking_manager.read();
-            let device_motions = device_motion_keys
-                .iter()
-                .map(move |id| {
-                    (
-                        *id,
-                        tracking_manager_lock
-                            .get_device_motion(*id, timestamp, false)
-                            .unwrap(),
-                    )
-                })
-                .collect::<Vec<_>>();
-            sink.send_tracking(&device_motions);
-        }
     }
 }
 

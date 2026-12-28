@@ -51,19 +51,6 @@ devices! {
     (HAND_RIGHT, "/user/hand/right"),
     (HAND_TRACKER_LEFT,"/user/hand_tracker/left"),
     (HAND_TRACKER_RIGHT, "/user/hand_tracker/right"),
-    (BODY_CHEST, "/user/body/chest"),
-    (BODY_HIPS, "/user/body/waist"),
-    (BODY_LEFT_ELBOW, "/user/body/left_elbow"),
-    (BODY_RIGHT_ELBOW, "/user/body/right_elbow"),
-    (BODY_LEFT_KNEE, "/user/body/left_knee"),
-    (BODY_LEFT_FOOT, "/user/body/left_foot"),
-    (BODY_RIGHT_KNEE, "/user/body/right_knee"),
-    (BODY_RIGHT_FOOT, "/user/body/right_foot"),
-    (DETACHED_CONTROLLER_LEFT, "/user/detached_controller_meta/left"),
-    (DETACHED_CONTROLLER_RIGHT, "/user/detached_controller_meta/right"),
-    (GENERIC_TRACKER_1, "/user/generic_tracker/1"),
-    (GENERIC_TRACKER_2, "/user/generic_tracker/2"),
-    (GENERIC_TRACKER_3, "/user/generic_tracker/3"),
 }
 
 pub enum ButtonType {

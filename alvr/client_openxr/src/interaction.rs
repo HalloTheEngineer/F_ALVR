@@ -1,20 +1,15 @@
-use crate::{
-    Platform,
-    extra_extensions::{BodyTrackerBD, BodyTrackerFB, MotionTrackerBD, MultimodalMeta},
-};
+use crate::Platform;
 use alvr_common::{
     glam::{Quat, Vec3},
     *,
 };
 use alvr_graphics::HandData;
-use alvr_packets::{ButtonEntry, ButtonValue, ClientStreamConfig};
-use alvr_session::{BodyTrackingBDConfig, BodyTrackingSourcesConfig};
+use alvr_packets::{ButtonEntry, ButtonValue};
 use openxr as xr;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
 };
-use xr::SpaceLocationFlags;
 
 const IPD_CHANGE_EPS: f32 = 0.001;
 
@@ -105,45 +100,8 @@ pub struct HandInteraction {
     #[expect(dead_code)]
     pub aim_space: xr::Space,
 
-    pub detached_grip_action: Option<xr::Action<xr::Posef>>,
-    pub detached_grip_space: Option<xr::Space>,
-
     pub vibration_action: xr::Action<xr::Haptic>,
     pub skeleton_tracker: Option<xr::HandTracker>,
-}
-
-pub enum BodyTracker {
-    Fb {
-        tracker: BodyTrackerFB,
-        joint_count: usize,
-    },
-    BodyBD(BodyTrackerBD),
-    MotionBD(MotionTrackerBD),
-}
-
-#[derive(Clone)]
-pub struct InteractionSourcesConfig {
-    pub body_tracking: Option<BodyTrackingSourcesConfig>,
-    pub prefers_multimodal_input: bool,
-}
-
-impl InteractionSourcesConfig {
-    pub fn new(config: &ClientStreamConfig) -> Self {
-        Self {
-            body_tracking: config
-                .settings
-                .headset
-                .body_tracking
-                .as_option()
-                .map(|c| c.sources.clone()),
-            prefers_multimodal_input: config
-                .settings
-                .headset
-                .multimodal_tracking
-                .as_option()
-                .is_some_and(|c| c.enabled),
-        }
-    }
 }
 
 pub struct InteractionContext {
@@ -154,9 +112,6 @@ pub struct InteractionContext {
     pub action_set: xr::ActionSet,
     pub button_actions: HashMap<u64, ButtonAction>,
     pub hands_interaction: [HandInteraction; 2],
-    multimodal_handle: Option<MultimodalMeta>,
-    pub multimodal_hands_enabled: bool,
-    pub body_source: Option<BodyTracker>,
 }
 
 impl InteractionContext {
@@ -281,46 +236,6 @@ impl InteractionContext {
             "/user/hand/right/output/haptic",
         ));
 
-        let multimodal_handle = check_ext_object(
-            "MultimodalMeta",
-            MultimodalMeta::new(xr_session.clone(), xr_system),
-        );
-
-        let mut left_detached_grip_action = None;
-        let mut right_detached_grip_action = None;
-        if multimodal_handle.is_some() {
-            // Note: when multimodal input is enabled, both controllers and hands will always be
-            // active. Held controllers and detached controllers are sent to the server as separate
-            // devices.
-            let left_detached_grip_action = left_detached_grip_action.insert(
-                action_set
-                    .create_action::<xr::Posef>(
-                        "left_detached_grip_pose",
-                        "Left detached grip pose",
-                        &[],
-                    )
-                    .unwrap(),
-            );
-            let right_detached_grip_action = right_detached_grip_action.insert(
-                action_set
-                    .create_action::<xr::Posef>(
-                        "right_detached_grip_pose",
-                        "Right detached grip pose",
-                        &[],
-                    )
-                    .unwrap(),
-            );
-
-            bindings.push(binding(
-                left_detached_grip_action,
-                "/user/detached_controller_meta/left/input/grip/pose",
-            ));
-            bindings.push(binding(
-                right_detached_grip_action,
-                "/user/detached_controller_meta/right/input/grip/pose",
-            ));
-        }
-
         // Apply bindings:
         xr_instance
             .suggest_interaction_profile_bindings(
@@ -344,17 +259,6 @@ impl InteractionContext {
         let right_aim_space = right_aim_action
             .create_space(&xr_session, xr::Path::NULL, xr::Posef::IDENTITY)
             .unwrap();
-
-        let left_detached_grip_space = left_detached_grip_action.as_ref().map(|action| {
-            action
-                .create_space(&xr_session, xr::Path::NULL, xr::Posef::IDENTITY)
-                .unwrap()
-        });
-        let right_detached_grip_space = right_detached_grip_action.as_ref().map(|action| {
-            action
-                .create_space(&xr_session, xr::Path::NULL, xr::Posef::IDENTITY)
-                .unwrap()
-        });
 
         let left_hand_tracker = check_ext_object(
             "HandTracker (left)",
@@ -383,8 +287,6 @@ impl InteractionContext {
                     grip_space: left_grip_space,
                     aim_action: left_aim_action,
                     aim_space: left_aim_space,
-                    detached_grip_action: left_detached_grip_action,
-                    detached_grip_space: left_detached_grip_space,
                     vibration_action: left_vibration_action,
                     skeleton_tracker: left_hand_tracker,
                 },
@@ -396,116 +298,10 @@ impl InteractionContext {
                     grip_space: right_grip_space,
                     aim_action: right_aim_action,
                     aim_space: right_aim_space,
-                    detached_grip_action: right_detached_grip_action,
-                    detached_grip_space: right_detached_grip_space,
                     vibration_action: right_vibration_action,
                     skeleton_tracker: right_hand_tracker,
                 },
             ],
-            multimodal_handle,
-            multimodal_hands_enabled: false,
-            body_source: None,
-        }
-    }
-
-    pub fn select_sources(&mut self, config: &InteractionSourcesConfig) {
-        // First of all, disable/delete all sources. This ensures there are no conflicts
-        if let Some(handle) = &mut self.multimodal_handle {
-            handle.pause().ok();
-        }
-
-        self.multimodal_hands_enabled = false;
-        self.body_source = None;
-
-        if config.body_tracking.is_some()
-            && self.platform.is_quest()
-            && self.platform != Platform::Quest1
-        {
-            #[cfg(target_os = "android")]
-            alvr_system_info::try_get_permission("com.oculus.permission.BODY_TRACKING")
-        }
-
-        // Note: We cannot enable multimodal if fb body tracking is active. It would result in a
-        // ERROR_RUNTIME_FAILURE crash.
-        if config.prefers_multimodal_input
-            && config.body_tracking.is_none()
-            && let Some(handle) = &mut self.multimodal_handle
-            && handle.resume().is_ok()
-        {
-            self.multimodal_hands_enabled = true;
-        }
-
-        if let Some(config) = &config.body_tracking {
-            if config.meta.prefer_full_body {
-                self.body_source = check_ext_object(
-                    "BodyTrackerFB (full set)",
-                    BodyTrackerFB::new(
-                        &self.xr_session,
-                        self.xr_system,
-                        xr::BodyJointSetFB::FULL_BODY_M,
-                        config.meta.prefer_high_fidelity,
-                    ),
-                )
-                .map(|tracker| BodyTracker::Fb {
-                    tracker,
-                    joint_count: xr::FullBodyJointMETA::COUNT.into_raw() as usize,
-                });
-            }
-            if self.body_source.is_none() {
-                self.body_source = check_ext_object(
-                    "BodyTrackerFB (default set)",
-                    BodyTrackerFB::new(
-                        &self.xr_session,
-                        self.xr_system,
-                        xr::BodyJointSetFB::DEFAULT,
-                        config.meta.prefer_high_fidelity,
-                    ),
-                )
-                .map(|tracker| BodyTracker::Fb {
-                    tracker,
-                    joint_count: xr::BodyJointFB::COUNT.into_raw() as usize,
-                });
-            }
-            if self.body_source.is_none() {
-                match config.bd {
-                    BodyTrackingBDConfig::BodyTracking {
-                        high_accuracy,
-                        prompt_calibration_on_start,
-                    } => {
-                        if high_accuracy {
-                            self.body_source = check_ext_object(
-                                "BodyTrackerBD (high accuracy)",
-                                BodyTrackerBD::new(
-                                    self.xr_session.clone(),
-                                    xr::BodyJointSetBD::FULL_BODY_JOINTS,
-                                    self.xr_system,
-                                    prompt_calibration_on_start,
-                                ),
-                            )
-                            .map(BodyTracker::BodyBD);
-                        }
-                        if self.body_source.is_none() {
-                            self.body_source = check_ext_object(
-                                "BodyTrackerBD (low accuracy)",
-                                BodyTrackerBD::new(
-                                    self.xr_session.clone(),
-                                    xr::BodyJointSetBD::BODY_WITHOUT_ARM,
-                                    self.xr_system,
-                                    prompt_calibration_on_start,
-                                ),
-                            )
-                            .map(BodyTracker::BodyBD);
-                        }
-                    }
-                    BodyTrackingBDConfig::ObjectTracking => {
-                        self.body_source = check_ext_object(
-                            "MotionTrackerBD (object tracking)",
-                            MotionTrackerBD::new(self.xr_session.clone(), &self.extra_extensions),
-                        )
-                        .map(BodyTracker::MotionBD);
-                    }
-                }
-            }
         }
     }
 }
@@ -701,39 +497,6 @@ pub fn get_hand_data(
         None
     };
 
-    let detached_grip_motion = if let Some(detached_grip_action) = &hand_source.detached_grip_action
-        && detached_grip_action
-            .is_active(xr_session, xr::Path::NULL)
-            .unwrap_or(false)
-        && let Ok((location, velocity)) = hand_source
-            .detached_grip_space
-            .as_ref()
-            .unwrap()
-            .relate(reference_space, xr_time)
-    {
-        if location
-            .location_flags
-            .contains(xr::SpaceLocationFlags::ORIENTATION_VALID)
-        {
-            last_controller_pose.orientation = crate::from_xr_quat(location.pose.orientation);
-        }
-
-        if location
-            .location_flags
-            .contains(xr::SpaceLocationFlags::POSITION_VALID)
-        {
-            last_controller_pose.position = crate::from_xr_vec3(location.pose.position);
-        }
-
-        Some(DeviceMotion {
-            pose: *last_controller_pose,
-            linear_velocity: crate::from_xr_vec3(velocity.linear_velocity),
-            angular_velocity: crate::from_xr_vec3(velocity.angular_velocity),
-        })
-    } else {
-        None
-    };
-
     let skeleton_joints = if let Some(tracker) = &hand_source.skeleton_tracker
         && let Some(joint_locations) = reference_space
             .locate_hand_joints(tracker, xr_now)
@@ -770,7 +533,6 @@ pub fn get_hand_data(
 
     HandData {
         grip_motion,
-        detached_grip_motion,
         skeleton_joints,
     }
 }
@@ -810,100 +572,4 @@ pub fn update_buttons(
     }
 
     button_entries
-}
-
-pub fn get_body_skeleton(
-    source: &BodyTracker,
-    reference_space: &xr::Space,
-    time: Duration,
-) -> Option<BodySkeleton> {
-    let xr_time = crate::to_xr_time(time);
-
-    let check_and_convert_pose = |pose, location_flags: &xr::SpaceLocationFlags| {
-        if location_flags
-            .contains(SpaceLocationFlags::ORIENTATION_VALID | SpaceLocationFlags::POSITION_VALID)
-        {
-            Some(crate::from_xr_pose(pose))
-        } else {
-            None
-        }
-    };
-
-    match source {
-        BodyTracker::Fb {
-            tracker,
-            joint_count,
-        } => {
-            if let Some(joints) = tracker
-                .locate_body_joints(xr_time, reference_space, *joint_count)
-                .ok()
-                .flatten()
-            {
-                let joints = joints
-                    .iter()
-                    .map(|joint| check_and_convert_pose(joint.pose, &joint.location_flags))
-                    .collect::<Vec<_>>();
-
-                Some(BodySkeleton::Fb(Box::new(BodySkeletonFb {
-                    upper_body: joints[..18].try_into().unwrap(),
-                    lower_body: (joints.len() >= 84).then(|| joints[70..84].try_into().unwrap()),
-                })))
-            } else {
-                None
-            }
-        }
-        BodyTracker::BodyBD(tracker) => {
-            if let Some(joints) = tracker
-                .locate_body_joints(xr_time, reference_space)
-                .ok()
-                .flatten()
-            {
-                let joints = joints
-                    .iter()
-                    .map(|joint| check_and_convert_pose(joint.pose, &joint.location_flags))
-                    .collect::<Vec<_>>();
-
-                Some(BodySkeleton::Bd(Box::new(BodySkeletonBd(
-                    joints.try_into().unwrap(),
-                ))))
-            } else {
-                None
-            }
-        }
-        // Motion trackers are polled separately
-        BodyTracker::MotionBD(_) => None,
-    }
-}
-
-pub fn get_bd_motion_trackers(source: &BodyTracker, time: Duration) -> Vec<(u64, DeviceMotion)> {
-    let xr_time = crate::to_xr_time(time);
-
-    if let BodyTracker::MotionBD(tracker) = source
-        && let Some(mut trackers) = tracker.locate_motion_trackers(xr_time).ok().flatten()
-    {
-        let mut joints = Vec::<(u64, DeviceMotion)>::with_capacity(3);
-
-        let joints_ids = [
-            *GENERIC_TRACKER_1_ID,
-            *GENERIC_TRACKER_2_ID,
-            *GENERIC_TRACKER_3_ID,
-        ];
-
-        trackers.sort_by(|a, b| a.serial.cmp(&b.serial));
-
-        for (i, item) in trackers.iter().enumerate() {
-            joints.push((
-                joints_ids[i],
-                DeviceMotion {
-                    pose: crate::from_xr_pose(item.local_pose.pose),
-                    linear_velocity: crate::from_xr_vec3(item.local_pose.linear_velocity),
-                    angular_velocity: crate::from_xr_vec3(item.local_pose.angular_velocity),
-                },
-            ))
-        }
-
-        return joints;
-    }
-
-    Vec::new()
 }

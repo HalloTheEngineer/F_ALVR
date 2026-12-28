@@ -1,33 +1,13 @@
 use crate::{FfiDeviceMotion, FfiFov, FfiHandSkeleton, FfiPose, FfiQuat, FfiViewParams};
 use alvr_common::{
-    BODY_CHEST_ID, BODY_HIPS_ID, BODY_LEFT_ELBOW_ID, BODY_LEFT_FOOT_ID, BODY_LEFT_KNEE_ID,
-    BODY_RIGHT_ELBOW_ID, BODY_RIGHT_FOOT_ID, BODY_RIGHT_KNEE_ID, DeviceMotion, Fov, HAND_LEFT_ID,
-    HAND_RIGHT_ID, Pose, ViewParams,
+    DeviceMotion, Fov, HAND_LEFT_ID, HAND_RIGHT_ID, Pose, ViewParams,
     glam::{EulerRot, Quat, Vec3},
     settings_schema::Switch,
 };
 use alvr_session::{ControllersConfig, HeadsetConfig};
-use std::{
-    f32::consts::{FRAC_PI_2, PI},
-    sync::LazyLock,
-};
+use std::f32::consts::{FRAC_PI_2, PI};
 
 const DEG_TO_RAD: f32 = PI / 180.0;
-
-pub static BODY_TRACKER_IDS: LazyLock<[u64; 8]> = LazyLock::new(|| {
-    [
-        // Upper body
-        *BODY_CHEST_ID,
-        *BODY_HIPS_ID,
-        *BODY_LEFT_ELBOW_ID,
-        *BODY_RIGHT_ELBOW_ID,
-        // Legs
-        *BODY_LEFT_KNEE_ID,
-        *BODY_LEFT_FOOT_ID,
-        *BODY_RIGHT_KNEE_ID,
-        *BODY_RIGHT_FOOT_ID,
-    ]
-});
 
 fn to_ffi_fov(fov: Fov) -> FfiFov {
     FfiFov {

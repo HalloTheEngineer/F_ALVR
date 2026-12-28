@@ -1,6 +1,5 @@
 use alvr_common::{
-    AlvrFoveatedEncodingParams, BodySkeleton, ConnectionState, DeviceMotion, LogSeverity, Pose,
-    ViewParams,
+    AlvrFoveatedEncodingParams, ConnectionState, DeviceMotion, LogSeverity, Pose, ViewParams,
     anyhow::{Error, Result},
     glam::{UVec2, Vec2},
     semver::Version,
@@ -210,7 +209,6 @@ pub struct TrackingData {
     pub poll_timestamp: Duration,
     pub device_motions: Vec<(u64, DeviceMotion)>,
     pub hand_skeletons: [Option<[Pose; 26]>; 2],
-    pub body: Option<BodySkeleton>,
 }
 
 #[derive(Serialize, Deserialize)]

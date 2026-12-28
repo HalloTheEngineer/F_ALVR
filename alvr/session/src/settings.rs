@@ -696,68 +696,6 @@ pub struct PerformanceLevelConfig {
     pub gpu: Switch<PerformanceLevel>,
 }
 
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Default)]
-pub struct BodyTrackingMetaConfig {
-    pub prefer_full_body: bool,
-    #[schema(strings(help = "Prefer active upper body tracking, Quest 3 only"))]
-    pub prefer_high_fidelity: bool,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq)]
-#[schema(gui = "button_group")]
-pub enum BodyTrackingBDConfig {
-    #[schema(strings(display_name = "Body Tracking"))]
-    BodyTracking {
-        #[schema(strings(
-            help = "Improves accuracy of the tracking at the cost of higher latency."
-        ))]
-        high_accuracy: bool,
-        #[schema(strings(
-            help = "If trackers have not been calibrated before, the calibration process will start after you connect to the streamer."
-        ))]
-        prompt_calibration_on_start: bool,
-    },
-
-    #[schema(strings(display_name = "Object Tracking"))]
-    ObjectTracking,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq)]
-pub struct BodyTrackingSourcesConfig {
-    pub meta: BodyTrackingMetaConfig,
-    pub bd: BodyTrackingBDConfig,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-pub enum BodyTrackingSinkConfig {
-    #[schema(strings(display_name = "Fake Vive Trackers"))]
-    FakeViveTracker,
-    #[schema(strings(display_name = "VRChat Body OSC"))]
-    VrchatBodyOsc { port: u16 },
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-#[schema(collapsible)]
-pub struct BodyTrackingConfig {
-    pub sources: BodyTrackingSourcesConfig,
-    pub sink: BodyTrackingSinkConfig,
-    #[schema(strings(help = "Turn this off to temporarily pause tracking."))]
-    #[schema(flag = "real-time")]
-    pub tracked: bool,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-#[schema(collapsible)]
-pub struct VMCConfig {
-    pub host: String,
-    pub port: u16,
-    #[schema(strings(help = "Turn this off to temporarily pause sending data."))]
-    #[schema(flag = "real-time")]
-    pub publish: bool,
-    #[schema(flag = "real-time")]
-    pub orientation_correction: bool,
-}
-
 #[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub enum ControllersEmulationMode {
     #[schema(strings(display_name = "Rift S Touch"))]
@@ -1007,19 +945,6 @@ pub enum RecenteringMode {
     },
 }
 
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, Copy)]
-pub struct MultimodalTracking {
-    pub enabled: bool,
-
-    #[schema(flag = "steamvr-restart")]
-    #[schema(strings(
-        display_name = "Map non-held controllers to SteamVR trackers",
-        help = "Non-held controllers are mapped to left and right feet.
-This will be configurable in the future."
-    ))]
-    pub detached_controllers_steamvr_sink: bool,
-}
-
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
 pub struct HeadsetConfig {
     #[schema(strings(
@@ -1054,20 +979,6 @@ This is mainly for Quest headsets, mileage may vary on other devices."#
 
     #[schema(flag = "steamvr-restart")]
     pub enable_vive_tracker_proxy: bool,
-
-    #[schema(flag = "steamvr-restart")]
-    #[schema(strings(
-        help = r"Track hand skeleton while holding controllers. This will reduce hand tracking frequency to 30Hz.
-Because of runtime limitations, this option is ignored when body tracking is active."
-    ))]
-    pub multimodal_tracking: Switch<MultimodalTracking>,
-
-    #[schema(flag = "steamvr-restart")]
-    pub body_tracking: Switch<BodyTrackingConfig>,
-
-    #[schema(flag = "steamvr-restart")]
-    #[schema(strings(display_name = "VMC"))]
-    pub vmc: Switch<VMCConfig>,
 
     #[schema(strings(
         help = "Maximum prediction for head and controllers. Used to avoid too much jitter during loading."
@@ -1202,9 +1113,6 @@ TCP: Slower than UDP, but more stable. Pick this if you experience video or audi
     pub packet_size: i32,
 
     pub web_server_port: u16,
-
-    #[schema(strings(display_name = "Local OSC port"))]
-    pub osc_local_port: u16,
 
     pub server_buffer_config: SocketBufferConfig,
     pub client_buffer_config: SocketBufferConfig,
@@ -1665,47 +1573,6 @@ pub fn session_settings_default() -> SettingsDefault {
             extra_openvr_props: default_custom_openvr_props.clone(),
             tracking_ref_only: false,
             enable_vive_tracker_proxy: false,
-            multimodal_tracking: SwitchDefault {
-                enabled: false,
-                content: MultimodalTrackingDefault {
-                    enabled: true,
-                    detached_controllers_steamvr_sink: false,
-                },
-            },
-            body_tracking: SwitchDefault {
-                enabled: false,
-                content: BodyTrackingConfigDefault {
-                    gui_collapsed: true,
-                    sources: BodyTrackingSourcesConfigDefault {
-                        meta: BodyTrackingMetaConfigDefault {
-                            prefer_full_body: true,
-                            prefer_high_fidelity: true,
-                        },
-                        bd: BodyTrackingBDConfigDefault {
-                            BodyTracking: BodyTrackingBDConfigBodyTrackingDefault {
-                                high_accuracy: true,
-                                prompt_calibration_on_start: true,
-                            },
-                            variant: BodyTrackingBDConfigDefaultVariant::BodyTracking,
-                        },
-                    },
-                    sink: BodyTrackingSinkConfigDefault {
-                        VrchatBodyOsc: BodyTrackingSinkConfigVrchatBodyOscDefault { port: 9000 },
-                        variant: BodyTrackingSinkConfigDefaultVariant::FakeViveTracker,
-                    },
-                    tracked: true,
-                },
-            },
-            vmc: SwitchDefault {
-                enabled: false,
-                content: VMCConfigDefault {
-                    gui_collapsed: true,
-                    host: "127.0.0.1".into(),
-                    port: 39539,
-                    publish: true,
-                    orientation_correction: true,
-                },
-            },
             controllers: SwitchDefault {
                 enabled: true,
                 content: ControllersConfigDefault {
@@ -1863,7 +1730,6 @@ pub fn session_settings_default() -> SettingsDefault {
                 content: WiredClientAutoLaunchConfigDefault { boot_delay: 0 },
             },
             web_server_port: 8082,
-            osc_local_port: 9942,
             dscp: OptionalDefault {
                 set: false,
                 content: DscpTosDefault {

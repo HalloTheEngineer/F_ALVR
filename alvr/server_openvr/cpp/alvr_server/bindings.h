@@ -164,8 +164,6 @@ struct Settings {
 
     bool m_enableControllers;
     bool m_controllerIsTracker = false;
-    bool m_enableBodyTrackingFakeVive = false;
-    bool m_bodyTrackingHasLegs = false;
     bool m_useSeparateHandTrackers = false;
 };
 
@@ -231,9 +229,7 @@ extern "C" void SetTracking(
     float controllerPoseTimeOffsetS,
     FfiDeviceMotion headMotion,
     FfiHandData leftHandData,
-    FfiHandData rightHandData,
-    const FfiDeviceMotion* bodyTrackerMotions,
-    int bodyTrackerMotionCount
+    FfiHandData rightHandData
 );
 extern "C" void RequestDriverResync();
 extern "C" void ShutdownSteamvr();

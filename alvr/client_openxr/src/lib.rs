@@ -14,13 +14,9 @@ use alvr_common::{
     parking_lot::RwLock,
 };
 use alvr_graphics::GraphicsContext;
-use alvr_session::{BodyTrackingBDConfig, BodyTrackingSourcesConfig, PerformanceLevel};
+use alvr_session::PerformanceLevel;
 use alvr_system_info::Platform;
-use extra_extensions::{
-    BD_MOTION_TRACKING_EXTENSION_NAME, META_BODY_TRACKING_FIDELITY_EXTENSION_NAME,
-    PICO_CONFIGURATION_EXTENSION_NAME,
-};
-use interaction::{InteractionContext, InteractionSourcesConfig};
+use interaction::InteractionContext;
 use lobby::Lobby;
 use openxr as xr;
 use std::{ffi::CStr, path::Path, rc::Rc, sync::Arc, thread, time::Duration};
@@ -198,10 +194,8 @@ pub fn entry_point() {
     {
         // Tracking and passthrough extensions are useless for controller based games. Without
         // them the runtime does not set up the corresponding trackers.
-        selected_exts.bd_body_tracking = true;
         selected_exts.bd_controller_interaction = true;
         selected_exts.ext_hand_tracking = true;
-        selected_exts.fb_body_tracking = true;
     }
     selected_exts.ext_local_floor = true;
     selected_exts.ext_performance_settings = true;
@@ -219,17 +213,7 @@ pub fn entry_point() {
     }
     selected_exts.khr_convert_timespec_time = true;
     selected_exts.khr_opengl_es_enable = true;
-    selected_exts.meta_body_tracking_full_body = true;
     selected_exts.meta_simultaneous_hands_and_controllers = true;
-    selected_exts.meta_detached_controllers = true;
-    selected_exts.other = [
-        META_BODY_TRACKING_FIDELITY_EXTENSION_NAME,
-        BD_MOTION_TRACKING_EXTENSION_NAME,
-        PICO_CONFIGURATION_EXTENSION_NAME,
-    ]
-    .into_iter()
-    .map(|s| s.as_bytes().to_vec())
-    .collect();
 
     selected_exts = selected_exts.intersection(&available_exts);
 
@@ -368,26 +352,6 @@ pub fn entry_point() {
             &last_lobby_message,
         );
 
-        // For Meta/Quest enabling body tracking would disable multimodal input
-        let lobby_body_tracking_config = if platform.is_pico() {
-            Some(BodyTrackingSourcesConfig {
-                bd: BodyTrackingBDConfig::BodyTracking {
-                    high_accuracy: true,
-                    prompt_calibration_on_start: false,
-                },
-                meta: Default::default(),
-            })
-        } else {
-            None
-        };
-        let lobby_interaction_sources = InteractionSourcesConfig {
-            body_tracking: lobby_body_tracking_config,
-            prefers_multimodal_input: true,
-        };
-        interaction_context
-            .write()
-            .select_sources(&lobby_interaction_sources);
-
         let mut session_running = false;
         let mut stream_context = None::<StreamContext>;
 
@@ -484,10 +448,6 @@ pub fn entry_point() {
                         core_context.send_proximity_state(headset_is_worn);
                     }
                     ClientCoreEvent::StreamingStopped => {
-                        interaction_context
-                            .write()
-                            .select_sources(&lobby_interaction_sources);
-
                         stream_context = None;
                     }
                     ClientCoreEvent::Haptics {

@@ -26,8 +26,8 @@ use alvr_packets::{
     VideoPacketHeader,
 };
 use alvr_session::{
-    BodyTrackingSinkConfig, CodecType, ControllersEmulationMode, FrameSize, H264Profile, Settings,
-    SocketTransport, SteamvrHmdInitConfig,
+    CodecType, ControllersEmulationMode, FrameSize, H264Profile, Settings, SocketTransport,
+    SteamvrHmdInitConfig,
 };
 use alvr_sockets::{
     CLIENT_PORT, HandshakeConnection, KEEPALIVE_INTERVAL, KEEPALIVE_TIMEOUT, SocketConnection,
@@ -121,22 +121,6 @@ pub fn compute_restart_settings_hash(
     } else {
         false
     };
-
-    let body_tracking_vive_enabled =
-        if let Switch::Enabled(config) = &settings.headset.body_tracking {
-            matches!(config.sink, BodyTrackingSinkConfig::FakeViveTracker)
-        } else if let Switch::Enabled(config) = &settings.headset.multimodal_tracking {
-            config.detached_controllers_steamvr_sink
-        } else {
-            false
-        };
-
-    let body_tracking_has_legs = settings
-        .headset
-        .body_tracking
-        .as_option()
-        .map(|c| c.sources.meta.prefer_full_body)
-        .unwrap_or(false);
 
     let mut foveation_center_size_x = 0.0_f32;
     let mut foveation_center_size_y = 0.0_f32;
@@ -257,8 +241,6 @@ pub fn compute_restart_settings_hash(
     controller_profile.hash(&mut h);
     use_separate_hand_trackers.hash(&mut h);
     // Body tracking
-    body_tracking_vive_enabled.hash(&mut h);
-    body_tracking_has_legs.hash(&mut h);
     // Misc
     settings.connection.minimum_idr_interval_ms.hash(&mut h);
     settings.extra.capture.capture_frame_dir.hash(&mut h);
@@ -1021,15 +1003,12 @@ fn connection_pipeline(
 
     let tracking_receive_thread = thread::spawn({
         let ctx = Arc::clone(&ctx);
-        let initial_settings = initial_settings.clone();
         let client_hostname = client_hostname.clone();
 
         let tracking_receiver =
             socket.subscribe_to_stream(TRACKING, preferred_transports.tracking, MAX_UNREAD_PACKETS);
         move || {
-            tracking::tracking_loop(&ctx, initial_settings, tracking_receiver, || {
-                is_streaming(&client_hostname)
-            });
+            tracking::tracking_loop(&ctx, tracking_receiver, || is_streaming(&client_hostname));
         }
     });
 

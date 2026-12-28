@@ -1,7 +1,7 @@
 use super::{GraphicsContext, MAX_IMMEDIATE_SIZE, SDR_FORMAT};
 use crate::HandData;
 use alvr_common::{
-    BodySkeleton, DeviceMotion, ViewParams,
+    DeviceMotion, ViewParams,
     glam::{IVec2, Mat4, Quat, UVec2, Vec3},
 };
 use glyph_brush_layout::{
@@ -82,75 +82,6 @@ const HAND_SKELETON_BONES: [(usize, usize); 19] = [
     (22, 23),
     (23, 24),
     (24, 25),
-];
-
-const BODY_JOINT_RELATIONS_FB: [(usize, usize); 30] = [
-    // Spine
-    (1, 2),
-    (2, 3),
-    (3, 4),
-    (4, 5),
-    (5, 6),
-    (6, 7),
-    // Left arm
-    (5, 8),
-    (8, 9),
-    (9, 10),
-    (10, 11),
-    (11, 12),
-    // Right arm
-    (5, 13),
-    (13, 14),
-    (14, 15),
-    (15, 16),
-    (16, 17),
-    // Left leg
-    (1, 18),
-    (18, 19),
-    (19, 20),
-    (20, 21),
-    (21, 22),
-    (22, 23),
-    (23, 24),
-    // Right leg
-    (1, 25),
-    (25, 26),
-    (26, 27),
-    (27, 28),
-    (28, 29),
-    (29, 30),
-    (30, 31),
-];
-
-const BODY_JOINT_RELATIONS_BD: [(usize, usize); 23] = [
-    // Left leg
-    (0, 1),
-    (1, 4),
-    (4, 7),
-    (7, 10),
-    // Right leg
-    (0, 2),
-    (2, 5),
-    (5, 8),
-    (8, 11),
-    // Spine
-    (0, 3),
-    (3, 6),
-    (6, 9),
-    (9, 12),
-    (12, 15),
-    // Left arm
-    (9, 13),
-    (13, 16),
-    (16, 18),
-    (18, 20),
-    (20, 22),
-    // Right arm
-    (9, 14),
-    (14, 17),
-    (17, 19),
-    (19, 21),
-    (21, 23),
 ];
 
 fn create_pipeline(
@@ -400,8 +331,6 @@ impl LobbyRenderer {
         &self,
         view_params: [LobbyViewParams; 2],
         hand_data: [HandData; 2],
-        body_skeleton: Option<BodySkeleton>,
-        additional_motions: Vec<DeviceMotion>,
         render_background: bool,
         show_velocities: bool,
     ) {
@@ -556,60 +485,6 @@ impl LobbyRenderer {
                         show_velocities,
                         &[255, 255, 255, 255],
                     );
-                }
-
-                if let Some(motion) = data.detached_grip_motion {
-                    draw_crosshair(
-                        &mut pass,
-                        &motion,
-                        view_proj,
-                        show_velocities,
-                        &[50, 50, 50, 255],
-                    );
-                }
-            }
-
-            for motion in &additional_motions {
-                draw_crosshair(
-                    &mut pass,
-                    motion,
-                    view_proj,
-                    show_velocities,
-                    &[255, 255, 255, 255],
-                );
-            }
-
-            if let Some(skeleton) = &body_skeleton {
-                let (joints, relations) = match skeleton {
-                    BodySkeleton::Fb(skeleton) => {
-                        let mut joints = skeleton.upper_body.to_vec();
-                        if let Some(lower_body) = skeleton.lower_body {
-                            joints.extend(lower_body);
-                        }
-
-                        let relations = BODY_JOINT_RELATIONS_FB.as_slice();
-
-                        (joints, relations)
-                    }
-                    BodySkeleton::Bd(joints) => {
-                        (joints.0.to_vec(), BODY_JOINT_RELATIONS_BD.as_slice())
-                    }
-                };
-
-                for (joint1_idx, joint2_idx) in relations {
-                    if let (Some(Some(j1_pose)), Some(Some(j2_pose))) =
-                        (joints.get(*joint1_idx), joints.get(*joint2_idx))
-                    {
-                        let transform = Mat4::from_scale_rotation_translation(
-                            Vec3::ONE * Vec3::distance(j1_pose.position, j2_pose.position),
-                            Quat::from_rotation_arc(
-                                -Vec3::Z,
-                                (j2_pose.position - j1_pose.position).normalize(),
-                            ),
-                            j1_pose.position,
-                        );
-                        transform_draw(&mut pass, view_proj * transform, 2);
-                    }
                 }
             }
         }

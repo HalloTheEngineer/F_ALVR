@@ -174,7 +174,6 @@ fn tracking_thread(
                 },
             )],
             hand_skeletons: [None, None],
-            body: None,
         });
 
         drop(input_lock);

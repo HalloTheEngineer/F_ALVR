@@ -7,7 +7,6 @@
 #include "platform/linux/CEncoder.h"
 #endif
 #include "Controller.h"
-#include "FakeViveTracker.h"
 #include "HMD.h"
 #include "Logger.h"
 #include "Paths.h"
@@ -83,7 +82,6 @@ public:
     std::unique_ptr<Hmd> hmd;
     std::unique_ptr<Controller> left_controller, right_controller;
     std::unique_ptr<Controller> left_hand_tracker, right_hand_tracker;
-    std::vector<std::unique_ptr<FakeViveTracker>> generic_trackers;
     bool devices_initialized = false;
     bool shutdown_called = false;
 
@@ -285,70 +283,6 @@ bool InitializeStreaming(Settings settings) {
             }
         }
 
-        if (Settings_Instance()->m_enableBodyTrackingFakeVive) {
-            auto chestTracker = std::make_unique<FakeViveTracker>(BODY_CHEST_ID);
-            if (chestTracker->register_device(true)) {
-                g_driver_provider.tracked_devices.insert({ BODY_CHEST_ID, chestTracker.get() });
-                g_driver_provider.generic_trackers.push_back(std::move(chestTracker));
-            }
-
-            auto waistTracker = std::make_unique<FakeViveTracker>(BODY_HIPS_ID);
-            if (waistTracker->register_device(true)) {
-                g_driver_provider.tracked_devices.insert({ BODY_HIPS_ID, waistTracker.get() });
-                g_driver_provider.generic_trackers.push_back(std::move(waistTracker));
-            }
-
-            auto leftElbowTracker = std::make_unique<FakeViveTracker>(BODY_LEFT_ELBOW_ID);
-            if (leftElbowTracker->register_device(true)) {
-                g_driver_provider.tracked_devices.insert(
-                    { BODY_LEFT_ELBOW_ID, leftElbowTracker.get() }
-                );
-                g_driver_provider.generic_trackers.push_back(std::move(leftElbowTracker));
-            }
-
-            auto rightElbowTracker = std::make_unique<FakeViveTracker>(BODY_RIGHT_ELBOW_ID);
-            if (rightElbowTracker->register_device(true)) {
-                g_driver_provider.tracked_devices.insert(
-                    { BODY_RIGHT_ELBOW_ID, rightElbowTracker.get() }
-                );
-                g_driver_provider.generic_trackers.push_back(std::move(rightElbowTracker));
-            }
-
-            if (Settings_Instance()->m_bodyTrackingHasLegs) {
-                auto leftKneeTracker = std::make_unique<FakeViveTracker>(BODY_LEFT_KNEE_ID);
-                if (leftKneeTracker->register_device(true)) {
-                    g_driver_provider.tracked_devices.insert(
-                        { BODY_LEFT_KNEE_ID, leftKneeTracker.get() }
-                    );
-                    g_driver_provider.generic_trackers.push_back(std::move(leftKneeTracker));
-                }
-
-                auto leftFootTracker = std::make_unique<FakeViveTracker>(BODY_LEFT_FOOT_ID);
-                if (leftFootTracker->register_device(true)) {
-                    g_driver_provider.tracked_devices.insert(
-                        { BODY_LEFT_FOOT_ID, leftFootTracker.get() }
-                    );
-                    g_driver_provider.generic_trackers.push_back(std::move(leftFootTracker));
-                }
-
-                auto rightKneeTracker = std::make_unique<FakeViveTracker>(BODY_RIGHT_KNEE_ID);
-                if (rightKneeTracker->register_device(true)) {
-                    g_driver_provider.tracked_devices.insert(
-                        { BODY_RIGHT_KNEE_ID, rightKneeTracker.get() }
-                    );
-                    g_driver_provider.generic_trackers.push_back(std::move(rightKneeTracker));
-                }
-
-                auto rightFootTracker = std::make_unique<FakeViveTracker>(BODY_RIGHT_FOOT_ID);
-                if (rightFootTracker->register_device(true)) {
-                    g_driver_provider.tracked_devices.insert(
-                        { BODY_RIGHT_FOOT_ID, rightFootTracker.get() }
-                    );
-                    g_driver_provider.generic_trackers.push_back(std::move(rightFootTracker));
-                }
-            }
-        }
-
         g_driver_provider.devices_initialized = true;
     }
 
@@ -378,9 +312,7 @@ void SetTracking(
     float controllerPoseTimeOffsetS,
     FfiDeviceMotion headMotion,
     FfiHandData leftHandData,
-    FfiHandData rightHandData,
-    const FfiDeviceMotion* bodyTrackerMotions,
-    int bodyTrackerMotionCount
+    FfiHandData rightHandData
 ) {
     if (g_driver_provider.hmd) {
         g_driver_provider.hmd->OnPoseUpdated(targetTimestampNs, headMotion);
@@ -408,25 +340,6 @@ void SetTracking(
         g_driver_provider.right_controller->OnPoseUpdate(
             targetTimestampNs, controllerPoseTimeOffsetS, rightHandData
         );
-    }
-
-    if (Settings_Instance()->m_enableBodyTrackingFakeVive) {
-        std::map<uint64_t, FfiDeviceMotion> motionsMap;
-        for (int i = 0; i < bodyTrackerMotionCount; i++) {
-            auto m = bodyTrackerMotions[i];
-            motionsMap.insert({ m.deviceID, m });
-        }
-
-        for (auto id : BODY_IDS) {
-            auto it = g_driver_provider.tracked_devices.find(id);
-            if (it != g_driver_provider.tracked_devices.end()) {
-                auto* maybeTracker = (FakeViveTracker*)it->second;
-                auto res = motionsMap.find(id);
-                auto* maybeMotion = res != motionsMap.end() ? &res->second : nullptr;
-
-                maybeTracker->OnPoseUpdated(targetTimestampNs, maybeMotion);
-            }
-        }
     }
 }
 

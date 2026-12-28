@@ -1,14 +1,14 @@
 use crate::{
     graphics::{self, ProjectionLayerBuilder},
-    interaction::{self, InteractionContext, InteractionSourcesConfig},
+    interaction::{self, InteractionContext},
 };
 use alvr_client_core::{
     ClientCoreContext, VideoFrameMetadata,
     video_decoder::{self, VideoDecoderConfig, VideoDecoderSource},
 };
 use alvr_common::{
-    AlvrFoveatedEncodingParams, DETACHED_CONTROLLER_LEFT_ID, DETACHED_CONTROLLER_RIGHT_ID,
-    HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID, Pose, RelaxedAtomic, ViewParams,
+    AlvrFoveatedEncodingParams, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID, Pose, RelaxedAtomic,
+    ViewParams,
     anyhow::Result,
     error,
     glam::{UVec2, Vec2},
@@ -45,7 +45,6 @@ pub struct ParsedStreamConfig {
     pub max_buffering_frames: f32,
     pub buffering_history_weight: f32,
     pub decoder_options: Vec<(String, MediacodecProperty)>,
-    pub interaction_sources: InteractionSourcesConfig,
     pub input_poll_divisor: u32,
 }
 
@@ -67,7 +66,6 @@ impl ParsedStreamConfig {
             max_buffering_frames: config.settings.video.max_buffering_frames,
             buffering_history_weight: config.settings.video.buffering_history_weight,
             decoder_options: config.settings.video.mediacodec_extra_options.clone(),
-            interaction_sources: InteractionSourcesConfig::new(config),
             input_poll_divisor: config
                 .settings
                 .headset
@@ -105,10 +103,6 @@ impl StreamContext {
         interaction_ctx: Arc<RwLock<InteractionContext>>,
         config: ParsedStreamConfig,
     ) -> StreamContext {
-        interaction_ctx
-            .write()
-            .select_sources(&config.interaction_sources);
-
         let xr_exts = xr_session.instance().exts();
 
         if xr_exts.fb_display_refresh_rate.is_some() {
@@ -569,37 +563,16 @@ fn stream_input_loop(
             &mut last_palm_poses[1],
         );
 
-        // Note: When multimodal input is enabled, we are sure that when free hands are used
-        // (not holding controllers) the controller data is None.
-        if (int_ctx.multimodal_hands_enabled || left_hand_data.skeleton_joints.is_none())
+        // When free hands are used (not holding controllers) the controller data is None.
+        if left_hand_data.skeleton_joints.is_none()
             && let Some(motion) = left_hand_data.grip_motion
         {
             device_motions.push((*HAND_LEFT_ID, motion));
         }
-        if (int_ctx.multimodal_hands_enabled || right_hand_data.skeleton_joints.is_none())
+        if right_hand_data.skeleton_joints.is_none()
             && let Some(motion) = right_hand_data.grip_motion
         {
             device_motions.push((*HAND_RIGHT_ID, motion));
-        }
-
-        if int_ctx.multimodal_hands_enabled
-            && let Some(detached_controller) = left_hand_data.detached_grip_motion
-        {
-            device_motions.push((*DETACHED_CONTROLLER_LEFT_ID, detached_controller));
-        }
-        if int_ctx.multimodal_hands_enabled
-            && let Some(detached_controller) = right_hand_data.detached_grip_motion
-        {
-            device_motions.push((*DETACHED_CONTROLLER_RIGHT_ID, detached_controller));
-        }
-
-        let body = int_ctx
-            .body_source
-            .as_ref()
-            .and_then(|source| interaction::get_body_skeleton(source, stage_reference_space, now));
-
-        if let Some(source) = &int_ctx.body_source {
-            device_motions.append(&mut interaction::get_bd_motion_trackers(source, now));
         }
 
         drop(int_ctx_lock);
@@ -616,7 +589,6 @@ fn stream_input_loop(
                 left_hand_data.skeleton_joints,
                 right_hand_data.skeleton_joints,
             ],
-            body,
         });
 
         let button_entries =

@@ -130,24 +130,6 @@ impl Lobby {
             &mut Pose::default(),
         );
 
-        let mut additional_motions = vec![];
-        if let Some(source) = &self.interaction_ctx.read().body_source {
-            additional_motions.extend(
-                interaction::get_bd_motion_trackers(source, vsync_time)
-                    .iter()
-                    .map(|(_, motion)| *motion),
-            )
-        }
-
-        let body_skeleton = self
-            .interaction_ctx
-            .read()
-            .body_source
-            .as_ref()
-            .and_then(|source| {
-                interaction::get_body_skeleton(source, &self.reference_space, vsync_time)
-            });
-
         let left_swapchain_idx = self.swapchains[0].acquire_image().unwrap();
         let right_swapchain_idx = self.swapchains[1].acquire_image().unwrap();
 
@@ -176,8 +158,6 @@ impl Lobby {
                 },
             ],
             [left_hand_data, right_hand_data],
-            body_skeleton,
-            additional_motions,
             false,
             cfg!(debug_assertions),
         );
