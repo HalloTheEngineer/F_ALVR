@@ -206,26 +206,6 @@
         {
             "path": [
                 "session_settings",
-                "headset",
-                "controllers",
-                "content",
-                "hand_skeleton",
-                "enabled"
-            ],
-            "value": false
-        },
-        {
-            "path": [
-                "session_settings",
-                "audio",
-                "microphone",
-                "enabled"
-            ],
-            "value": false
-        },
-        {
-            "path": [
-                "session_settings",
                 "audio",
                 "game_audio",
                 "content",

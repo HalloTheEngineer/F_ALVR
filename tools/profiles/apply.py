@@ -101,6 +101,29 @@ def get_value(session, path):
     return ref
 
 
+def find_unknown_paths(session, values):
+    """Return the profile paths that do not exist in the current session.json.
+
+    A single unknown path makes the ALVR server reject the whole batch, so this is checked
+    before posting anything.
+    """
+    unknown = []
+    for desc in values:
+        try:
+            get_value(session, desc["path"])
+        except (KeyError, IndexError, TypeError):
+            unknown.append(".".join(str(segment) for segment in desc["path"]))
+    return unknown
+
+
+def report_unknown_paths(unknown, profile_name):
+    print(f"ERROR: profile '{profile_name}' refers to {len(unknown)} setting(s) that this")
+    print("ALVR build does not have (removed or renamed):")
+    for path in unknown:
+        print(f"  {path}")
+    print("Fix the profile JSON before applying it.")
+
+
 def wait_for_server(port, timeout_s=30):
     deadline = time.time() + timeout_s
     while time.time() < deadline:
@@ -187,6 +210,11 @@ def apply(profile_name, do_restart, backup=True):
     session = load_session()
     port = api_port(session)
 
+    unknown = find_unknown_paths(session, profile["values"])
+    if unknown:
+        report_unknown_paths(unknown, profile_name)
+        return False
+
     safe_name = profile_name.replace("/", "_")
     backup_path = CONFIG_PATH.parent / f"profile_backup_{safe_name}.json"
     if backup and not backup_path.exists():
@@ -248,6 +276,11 @@ def revert(profile_name):
     backup = json.loads(backup_path.read_text())
     session = load_session()
     port = api_port(session)
+
+    unknown = find_unknown_paths(session, backup["values"])
+    if unknown:
+        report_unknown_paths(unknown, f"{profile_name} backup")
+        return False
 
     payload = [
         {"path": [{"Name": segment} for segment in desc["path"]], "value": desc["value"]}
@@ -368,10 +401,29 @@ def status():
     print(f"API port: {port}")
     for backup in sorted(CONFIG_PATH.parent.glob("profile_backup_*.json")):
         print(f"Active backup: {backup.name}")
-    for profile in sorted(PROFILES_DIR.glob("*.json")):
+    profiles = sorted(PROFILES_DIR.glob("*.json"))
+    experiments = sorted((PROFILES_DIR / "experiments").glob("*.json"))
+    for profile in profiles:
         print(f"Profile: {profile.stem}")
-    for profile in sorted((PROFILES_DIR / "experiments").glob("*.json")):
+    for profile in experiments:
         print(f"Profile: experiments/{profile.stem}")
+
+    stale = []
+    for profile in profiles + experiments:
+        values = json.loads(profile.read_text()).get("values")
+        if not values:
+            continue
+        unknown = find_unknown_paths(session, values)
+        if unknown:
+            stale.append((profile, unknown))
+
+    if stale:
+        print()
+        print("WARNING: these profiles refer to settings this ALVR build does not have:")
+        for profile, unknown in stale:
+            print(f"  {profile.name}: {len(unknown)} unknown path(s)")
+            for path in unknown:
+                print(f"    {path}")
 
 
 def main():
