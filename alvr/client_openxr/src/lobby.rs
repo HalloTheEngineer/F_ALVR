@@ -1,5 +1,5 @@
 use crate::{
-    graphics::{self, ProjectionLayerAlphaConfig, ProjectionLayerBuilder},
+    graphics::{self, ProjectionLayerBuilder},
     interaction::{self, InteractionContext},
 };
 use alvr_common::{Pose, ViewParams, glam::UVec2, parking_lot::RwLock};
@@ -215,9 +215,6 @@ impl Lobby {
                             .image_rect(rect),
                     ),
             ],
-            Some(ProjectionLayerAlphaConfig {
-                premultiplied: true,
-            }),
             None,
         )
     }

@@ -3,7 +3,7 @@ use alvr_common::{
     AlvrFoveatedEncodingParams, ViewParams,
     glam::{Mat4, UVec2, Vec2, Vec3, Vec4},
 };
-use alvr_session::{PassthroughMode, UpscalingConfig};
+use alvr_session::UpscalingConfig;
 use std::{cell::Cell, ffi::c_void, iter, mem, rc::Rc};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor,
@@ -289,7 +289,6 @@ impl StreamRenderer {
         &self,
         hardware_buffer: *mut c_void,
         view_params: [StreamViewParams; 2],
-        passthrough: Option<&PassthroughMode>,
         foveation_center_shifts: Option<[Vec2; 2]>,
     ) {
         // if hardware_buffer is available copy stream to staging texture
@@ -377,98 +376,10 @@ impl StreamRenderer {
             render_pass.set_immediates(TRANSFORM_CONST_OFFSET, &transform_bytes);
             render_pass.set_immediates(VIEW_INDEX_CONST_OFFSET, &(view_idx as u32).to_le_bytes());
             render_pass.set_bind_group(0, &self.views_objects[view_idx].bind_group, &[]);
-            set_passthrough_immediates(&mut render_pass, passthrough);
             render_pass.draw(0..4, 0..1);
         }
 
         self.context.queue.submit(iter::once(encoder.finish()));
-    }
-}
-
-fn set_passthrough_immediates(render_pass: &mut RenderPass, config: Option<&PassthroughMode>) {
-    const DEG_TO_NORM: f32 = 1. / 360.;
-
-    fn set_u32(render_pass: &mut RenderPass, offset: u32, value: u32) {
-        render_pass.set_immediates(offset, &value.to_le_bytes());
-    }
-
-    fn set_float(render_pass: &mut RenderPass, offset: u32, value: f32) {
-        render_pass.set_immediates(offset, &value.to_le_bytes());
-    }
-
-    fn set_vec4(render_pass: &mut RenderPass, offset: u32, value: Vec4) {
-        render_pass.set_immediates(offset, &value.x.to_le_bytes());
-        render_pass.set_immediates(offset + FLOAT_SIZE, &value.y.to_le_bytes());
-        render_pass.set_immediates(offset + 2 * FLOAT_SIZE, &value.z.to_le_bytes());
-        render_pass.set_immediates(offset + 3 * FLOAT_SIZE, &value.w.to_le_bytes());
-    }
-
-    match config {
-        None => {
-            set_u32(render_pass, PASSTHROUGH_MODE_OFFSET, 0);
-            set_float(render_pass, ALPHA_CONST_OFFSET, 1.);
-        }
-        Some(PassthroughMode::Blend { threshold, .. }) => {
-            set_u32(render_pass, PASSTHROUGH_MODE_OFFSET, 0);
-            set_float(render_pass, ALPHA_CONST_OFFSET, 1. - threshold);
-        }
-        Some(PassthroughMode::RgbChromaKey(config)) => {
-            set_u32(render_pass, PASSTHROUGH_MODE_OFFSET, 1);
-
-            let norm = |v| v as f32 / 255.;
-
-            let red = norm(config.red);
-            let green = norm(config.green);
-            let blue = norm(config.blue);
-
-            let thresh = norm(config.distance_threshold);
-
-            let up_feather = 1. + config.feathering;
-            let down_feather = 1. - config.feathering;
-
-            let range_vec =
-                thresh * Vec4::new(-up_feather, -down_feather, down_feather, up_feather);
-
-            set_vec4(render_pass, CK_CHANNEL0_CONST_OFFSET, red + range_vec);
-            set_vec4(render_pass, CK_CHANNEL1_CONST_OFFSET, green + range_vec);
-            set_vec4(render_pass, CK_CHANNEL2_CONST_OFFSET, blue + range_vec);
-        }
-        Some(PassthroughMode::HsvChromaKey(config)) => {
-            set_u32(render_pass, PASSTHROUGH_MODE_OFFSET, 2);
-
-            set_vec4(
-                render_pass,
-                CK_CHANNEL0_CONST_OFFSET,
-                Vec4::new(
-                    config.hue_start_max_deg,
-                    config.hue_start_min_deg,
-                    config.hue_end_min_deg,
-                    config.hue_end_max_deg,
-                ) * DEG_TO_NORM,
-            );
-
-            set_vec4(
-                render_pass,
-                CK_CHANNEL1_CONST_OFFSET,
-                Vec4::new(
-                    config.saturation_start_max,
-                    config.saturation_start_min,
-                    config.saturation_end_min,
-                    config.saturation_end_max,
-                ),
-            );
-
-            set_vec4(
-                render_pass,
-                CK_CHANNEL2_CONST_OFFSET,
-                Vec4::new(
-                    config.value_start_max,
-                    config.value_start_min,
-                    config.value_end_min,
-                    config.value_end_max,
-                ),
-            );
-        }
     }
 }
 

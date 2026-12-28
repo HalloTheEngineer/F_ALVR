@@ -1,5 +1,5 @@
 use crate::{
-    graphics::{self, ProjectionLayerAlphaConfig, ProjectionLayerBuilder},
+    graphics::{self, ProjectionLayerBuilder},
     interaction::{self, InteractionContext, InteractionSourcesConfig},
 };
 use alvr_client_core::{
@@ -18,7 +18,7 @@ use alvr_graphics::{GraphicsContext, StreamRenderer, StreamViewParams};
 use alvr_packets::{ClientStreamConfig, RealTimeConfig, TrackingData};
 use alvr_session::{
     ClientsideFoveationConfig, ClientsideFoveationMode, ClientsidePostProcessingConfig, CodecType,
-    MediacodecProperty, PassthroughMode, UpscalingConfig,
+    MediacodecProperty, UpscalingConfig,
 };
 use alvr_system_info::Platform;
 use openxr as xr;
@@ -40,7 +40,6 @@ pub struct ParsedStreamConfig {
     pub refresh_rate_hint: f32,
     pub encoding_gamma: f32,
     pub enable_hdr: bool,
-    pub passthrough: Option<PassthroughMode>,
     pub foveated_encoding_config: Option<AlvrFoveatedEncodingParams>,
     pub clientside_foveation_config: Option<ClientsideFoveationConfig>,
     pub clientside_post_processing: Option<ClientsidePostProcessingConfig>,
@@ -60,7 +59,6 @@ impl ParsedStreamConfig {
             refresh_rate_hint: config.negotiated_config.refresh_rate_hint,
             encoding_gamma: config.negotiated_config.encoding_gamma,
             enable_hdr: config.negotiated_config.enable_hdr,
-            passthrough: config.settings.video.passthrough.as_option().cloned(),
             foveated_encoding_config: config.negotiated_config.foveated_encoding,
             clientside_foveation_config: config
                 .settings
@@ -253,10 +251,6 @@ impl StreamContext {
         this
     }
 
-    pub fn uses_passthrough(&self) -> bool {
-        self.config.passthrough.is_some()
-    }
-
     pub fn update_reference_space(&mut self) {
         self.input_thread_running.set(false);
 
@@ -344,7 +338,6 @@ impl StreamContext {
                 .store(divisor.max(1), Ordering::Relaxed);
         }
 
-        self.config.passthrough = config.passthrough.clone();
         self.config.clientside_post_processing = config.clientside_post_processing.clone();
     }
 
@@ -456,7 +449,6 @@ impl StreamContext {
                     output_view_params: output_view_params[1],
                 },
             ],
-            self.config.passthrough.as_ref(),
             frame_metadata
                 .foveation_center_shifts
                 .map(|centers| centers.map(Vec2::from_array)),
@@ -511,19 +503,6 @@ impl StreamContext {
                             .image_rect(rect),
                     ),
             ],
-            self.config
-                .passthrough
-                .clone()
-                .map(|mode| ProjectionLayerAlphaConfig {
-                    premultiplied: matches!(
-                        mode,
-                        PassthroughMode::Blend {
-                            premultiplied_alpha: true,
-                            ..
-                        } | PassthroughMode::RgbChromaKey(_)
-                            | PassthroughMode::HsvChromaKey(_)
-                    ),
-                }),
             clientside_post_processing,
         );
 

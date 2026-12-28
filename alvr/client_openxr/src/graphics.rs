@@ -54,17 +54,12 @@ pub fn create_swapchain(
     session.create_swapchain(&swapchain_info).unwrap()
 }
 
-pub struct ProjectionLayerAlphaConfig {
-    pub premultiplied: bool,
-}
-
 // This is needed to work around lifetime limitations. Deref cannot be implemented because there are
 // nested references, and in a way or the other I would get `cannot return reference to temporary
 // value`
 pub struct ProjectionLayerBuilder<'a> {
     reference_space: &'a xr::Space,
     layers: [xr::CompositionLayerProjectionView<'a, xr::OpenGlEs>; 2],
-    alpha: Option<ProjectionLayerAlphaConfig>,
     composition_layer_settings: Option<xr::sys::CompositionLayerSettingsFB>,
 }
 
@@ -72,7 +67,6 @@ impl<'a> ProjectionLayerBuilder<'a> {
     pub fn new(
         reference_space: &'a xr::Space,
         layers: [xr::CompositionLayerProjectionView<'a, xr::OpenGlEs>; 2],
-        alpha: Option<ProjectionLayerAlphaConfig>,
         clientside_post_processing_config: Option<ClientsidePostProcessingConfig>,
     ) -> Self {
         let composition_layer_settings = clientside_post_processing_config
@@ -90,21 +84,12 @@ impl<'a> ProjectionLayerBuilder<'a> {
         Self {
             reference_space,
             layers,
-            alpha,
             composition_layer_settings,
         }
     }
 
     pub fn build(&self) -> xr::CompositionLayerProjection<'_, xr::OpenGlEs> {
         let mut flags = xr::CompositionLayerFlags::EMPTY;
-
-        if let Some(alpha) = &self.alpha {
-            flags |= xr::CompositionLayerFlags::BLEND_TEXTURE_SOURCE_ALPHA;
-
-            if !alpha.premultiplied {
-                flags |= xr::CompositionLayerFlags::UNPREMULTIPLIED_ALPHA;
-            }
-        }
 
         let layer = xr::CompositionLayerProjection::new()
             .layer_flags(flags)

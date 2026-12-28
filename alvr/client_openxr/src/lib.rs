@@ -3,7 +3,6 @@ mod extra_extensions;
 mod graphics;
 mod interaction;
 mod lobby;
-mod passthrough;
 mod stream;
 
 use crate::stream::ParsedStreamConfig;
@@ -24,7 +23,6 @@ use extra_extensions::{
 use interaction::{InteractionContext, InteractionSourcesConfig};
 use lobby::Lobby;
 use openxr as xr;
-use passthrough::PassthroughLayer;
 use std::{ffi::CStr, path::Path, rc::Rc, sync::Arc, thread, time::Duration};
 use stream::StreamContext;
 
@@ -208,9 +206,7 @@ pub fn entry_point() {
         selected_exts.fb_body_tracking = true;
         selected_exts.fb_eye_tracking_social = true;
         selected_exts.fb_face_tracking2 = true;
-        selected_exts.fb_passthrough = true;
         selected_exts.htc_facial_tracking = true;
-        selected_exts.htc_passthrough = true;
     }
     selected_exts.ext_local_floor = true;
     selected_exts.ext_performance_settings = true;
@@ -413,7 +409,6 @@ pub fn entry_point() {
 
         let mut session_running = false;
         let mut stream_context = None::<StreamContext>;
-        let mut passthrough_layer = None;
 
         let mut event_storage = xr::EventDataBuffer::new();
         let mut headset_is_worn = true;
@@ -432,14 +427,10 @@ pub fn entry_point() {
 
                             core_context.resume();
 
-                            passthrough_layer = PassthroughLayer::new(&xr_session, platform).ok();
-
                             session_running = true;
                         }
                         xr::SessionState::STOPPING => {
                             session_running = false;
-
-                            passthrough_layer = None;
 
                             core_context.pause();
 
@@ -507,19 +498,11 @@ pub fn entry_point() {
                             config,
                         );
 
-                        if !context.uses_passthrough() {
-                            passthrough_layer = None;
-                        }
-
                         stream_context = Some(context);
 
                         core_context.send_proximity_state(headset_is_worn);
                     }
                     ClientCoreEvent::StreamingStopped => {
-                        if passthrough_layer.is_none() {
-                            passthrough_layer = PassthroughLayer::new(&xr_session, platform).ok();
-                        }
-
                         interaction_context
                             .write()
                             .select_sources(&lobby_interaction_sources);
@@ -555,12 +538,6 @@ pub fn entry_point() {
                     ClientCoreEvent::RealTimeConfig(config) => {
                         if let Some(max_prediction_ms) = config.max_prediction_ms {
                             core_context.set_max_prediction(max_prediction_ms);
-                        }
-
-                        if config.passthrough.is_some() && passthrough_layer.is_none() {
-                            passthrough_layer = PassthroughLayer::new(&xr_session, platform).ok();
-                        } else if config.passthrough.is_none() && passthrough_layer.is_some() {
-                            passthrough_layer = None;
                         }
 
                         if let Some(cpu_performance_level) = &config.cpu_performance_level {
@@ -621,12 +598,7 @@ pub fn entry_point() {
                 (lobby.render(vsync_time), vsync_time)
             };
 
-            let layers: &[&xr::CompositionLayerBase<_>] =
-                if let Some(passthrough_layer) = &passthrough_layer {
-                    &[passthrough_layer, &layer.build()]
-                } else {
-                    &[&layer.build()]
-                };
+            let layers: &[&xr::CompositionLayerBase<_>] = &[&layer.build()];
 
             graphics_context.make_current();
             let res = xr_frame_stream.end(

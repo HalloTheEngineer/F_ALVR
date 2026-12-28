@@ -531,108 +531,6 @@ pub enum H264Profile {
     Baseline = 2,
 }
 
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct RgbChromaKeyConfig {
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = 0, max = 255)))]
-    pub red: u8,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = 0, max = 255)))]
-    pub green: u8,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = 0, max = 255)))]
-    pub blue: u8,
-
-    #[schema(strings(help = "The threshold is applied per-channel"))]
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = 1, max = 255)))]
-    pub distance_threshold: u8,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = 0.01, max = 1.0, step = 0.01)))]
-    pub feathering: f32,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct HsvChromaKeyConfig {
-    #[schema(strings(display_name = "Hue start max"), suffix = "°")]
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -179.0, max = 539.0, step = 1.0)))]
-    pub hue_start_max_deg: f32,
-
-    #[schema(strings(display_name = "Hue start min"), suffix = "°")]
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -179.0, max = 539.0, step = 1.0)))]
-    pub hue_start_min_deg: f32,
-
-    #[schema(strings(display_name = "Hue end min"), suffix = "°")]
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -179.0, max = 539.0, step = 1.0)))]
-    pub hue_end_min_deg: f32,
-
-    #[schema(strings(display_name = "Hue end max"), suffix = "°")]
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -179.0, max = 539.0, step = 1.0)))]
-    pub hue_end_max_deg: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5, step = 0.01)))]
-    pub saturation_start_max: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5, step = 0.01)))]
-    pub saturation_start_min: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5, step = 0.01)))]
-    pub saturation_end_min: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5,step = 0.01)))]
-    pub saturation_end_max: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5, step = 0.01)))]
-    pub value_start_max: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5, step = 0.01)))]
-    pub value_start_min: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5, step = 0.01)))]
-    pub value_end_min: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -0.5, max = 1.5, step = 0.01)))]
-    pub value_end_max: f32,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Debug)]
-#[schema(gui = "button_group")]
-pub enum PassthroughMode {
-    Blend {
-        #[schema(strings(
-            help = "Enabling this will adapt transparency based on the brightness of each pixel.
-This is a similar effect to AR glasses."
-        ))]
-        #[schema(flag = "real-time")]
-        premultiplied_alpha: bool,
-
-        #[schema(flag = "real-time")]
-        #[schema(gui(slider(min = 0.0, max = 1.0, step = 0.01)))]
-        threshold: f32,
-    },
-
-    #[schema(strings(display_name = "RGB Chroma Key"))]
-    RgbChromaKey(#[schema(flag = "real-time")] RgbChromaKeyConfig),
-
-    #[schema(strings(display_name = "HSV Chroma Key"))]
-    HsvChromaKey(#[schema(flag = "real-time")] HsvChromaKeyConfig),
-}
-
 #[repr(u8)]
 #[derive(SettingsSchema, Serialize, Deserialize, Debug, Copy, Clone, PartialEq, Eq)]
 #[schema(gui = "button_group")]
@@ -682,9 +580,6 @@ pub struct UpscalingConfig {
 
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
 pub struct VideoConfig {
-    #[schema(flag = "real-time")]
-    pub passthrough: Switch<PassthroughMode>,
-
     pub bitrate: BitrateConfig,
 
     #[schema(strings(
@@ -1735,37 +1630,6 @@ pub fn session_settings_default() -> SettingsDefault {
 
     SettingsDefault {
         video: VideoConfigDefault {
-            passthrough: SwitchDefault {
-                enabled: false,
-                content: PassthroughModeDefault {
-                    variant: PassthroughModeDefaultVariant::Blend,
-                    Blend: PassthroughModeBlendDefault {
-                        premultiplied_alpha: true,
-                        threshold: 0.5,
-                    },
-                    RgbChromaKey: RgbChromaKeyConfigDefault {
-                        red: 0,
-                        green: 255,
-                        blue: 0,
-                        distance_threshold: 85,
-                        feathering: 0.05,
-                    },
-                    HsvChromaKey: HsvChromaKeyConfigDefault {
-                        hue_start_max_deg: 70.0,
-                        hue_start_min_deg: 80.0,
-                        hue_end_min_deg: 160.0,
-                        hue_end_max_deg: 170.0,
-                        saturation_start_max: 0.2,
-                        saturation_start_min: 0.3,
-                        saturation_end_min: 1.0,
-                        saturation_end_max: 1.1,
-                        value_start_max: 0.0,
-                        value_start_min: 0.1,
-                        value_end_min: 1.0,
-                        value_end_max: 1.1,
-                    },
-                },
-            },
             clientside_post_processing: SwitchDefault {
                 enabled: false,
                 content: ClientsidePostProcessingConfigDefault {
