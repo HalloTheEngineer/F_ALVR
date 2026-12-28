@@ -1,7 +1,6 @@
 mod bitrate;
 mod c_api;
 mod connection;
-mod hand_gestures;
 mod haptics;
 mod input_mapping;
 mod logging_backend;

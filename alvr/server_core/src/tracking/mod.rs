@@ -7,9 +7,7 @@ pub use face::*;
 pub use vmc::*;
 
 use crate::{
-    ConnectionContext, SESSION_MANAGER, ServerCoreEvent,
-    connection::STREAMING_RECV_TIMEOUT,
-    hand_gestures::{self, HAND_GESTURE_BUTTON_SET, HandGestureManager},
+    ConnectionContext, SESSION_MANAGER, ServerCoreEvent, connection::STREAMING_RECV_TIMEOUT,
     input_mapping::ButtonMappingManager,
 };
 use alvr_common::{
@@ -434,21 +432,6 @@ pub fn tracking_loop(
     mut tracking_receiver: StreamReceiver<TrackingData>,
     is_streaming: impl Fn() -> bool,
 ) {
-    let mut hand_gesture_manager = HandGestureManager::new();
-
-    let mut gestures_button_mapping_manager =
-        initial_settings
-            .headset
-            .controllers
-            .as_option()
-            .map(|config| {
-                ButtonMappingManager::new_automatic(
-                    &HAND_GESTURE_BUTTON_SET,
-                    &config.emulation_mode,
-                    &config.button_mapping_config,
-                )
-            });
-
     let mut face_tracking_sink = initial_settings
         .headset
         .face_tracking
@@ -627,51 +610,6 @@ pub fn tracking_loop(
                 })))
             }
         };
-
-        // Handle hand gestures
-        if let (Some(gestures_config), Some(gestures_button_mapping_manager)) = (
-            controllers_config
-                .as_ref()
-                .and_then(|c| c.hand_tracking_interaction.as_option()),
-            &mut gestures_button_mapping_manager,
-        ) {
-            if !device_motion_keys.contains(&*inp::HAND_LEFT_ID)
-                && let Some(hand_skeleton) = tracking.hand_skeletons[0]
-            {
-                ctx.events_sender
-                    .send(ServerCoreEvent::Buttons(
-                        hand_gestures::trigger_hand_gesture_actions(
-                            gestures_button_mapping_manager,
-                            *inp::HAND_LEFT_ID,
-                            &hand_gesture_manager.get_active_gestures(
-                                &hand_skeleton,
-                                gestures_config,
-                                *inp::HAND_LEFT_ID,
-                            ),
-                            gestures_config.only_touch,
-                        ),
-                    ))
-                    .ok();
-            }
-            if !device_motion_keys.contains(&*inp::HAND_RIGHT_ID)
-                && let Some(hand_skeleton) = tracking.hand_skeletons[1]
-            {
-                ctx.events_sender
-                    .send(ServerCoreEvent::Buttons(
-                        hand_gestures::trigger_hand_gesture_actions(
-                            gestures_button_mapping_manager,
-                            *inp::HAND_RIGHT_ID,
-                            &hand_gesture_manager.get_active_gestures(
-                                &hand_skeleton,
-                                gestures_config,
-                                *inp::HAND_RIGHT_ID,
-                            ),
-                            gestures_config.only_touch,
-                        ),
-                    ))
-                    .ok();
-            }
-        }
 
         ctx.events_sender
             .send(ServerCoreEvent::Tracking {

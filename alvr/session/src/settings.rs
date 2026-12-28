@@ -924,80 +924,6 @@ pub struct AutomaticButtonMappingConfig {
     pub force_threshold: f32,
 }
 
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-pub struct HandTrackingInteractionConfig {
-    #[schema(flag = "real-time")]
-    pub only_touch: bool,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "How close the tips of your fingers need to be to register a pinch click."
-    ))]
-    #[schema(gui(slider(min = 0.0, max = 1.0, step = 0.01)), suffix = "cm")]
-    pub pinch_touch_distance: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "How close together the tips of your fingers need to be to start registering a pinch trigger pull."
-    ))]
-    #[schema(gui(slider(min = 0.0, max = 2.5, step = 0.025)), suffix = "cm")]
-    pub pinch_trigger_distance: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "How close to your palm the tips of your fingers need to be to register a curl click."
-    ))]
-    #[schema(gui(slider(min = 0.0, max = 5.0)), suffix = "cm")]
-    pub curl_touch_distance: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "How close to your palm the tips of your fingers need to be to start registering a trigger pull."
-    ))]
-    #[schema(gui(slider(min = 0.0, max = 10.0)), suffix = "cm")]
-    pub curl_trigger_distance: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = 0.0, max = 100.0)), suffix = "%")]
-    pub joystick_deadzone: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -5.0, max = 5.0)), suffix = "cm")]
-    pub joystick_offset_horizontal: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(gui(slider(min = -5.0, max = 5.0)), suffix = "cm")]
-    pub joystick_offset_vertical: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "The radius of motion of the joystick. The joystick can be controlled if the thumb is within 2x this range."
-    ))]
-    #[schema(gui(slider(min = 0.0, max = 5.0)), suffix = "cm")]
-    pub joystick_range: f32,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "How long the gesture must be continuously held before it is activated."
-    ))]
-    #[schema(gui(slider(min = 0, max = 1000)), suffix = "ms")]
-    pub activation_delay: u32,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "How long the gesture must be continuously released before it is deactivated."
-    ))]
-    #[schema(gui(slider(min = 0, max = 1000)), suffix = "ms")]
-    pub deactivation_delay: u32,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "How long the after the gesture has been deactivated before it can be activated again."
-    ))]
-    #[schema(gui(slider(min = 0, max = 1000)), suffix = "ms")]
-    pub repeat_delay: u32,
-}
-
 #[derive(SettingsSchema, Serialize, Deserialize, Clone, Copy, PartialEq)]
 #[schema(collapsible)]
 pub struct SaberResistanceConfig {
@@ -1058,12 +984,6 @@ pub struct ControllersConfig {
         help = "Enabling this passes skeletal hand data (finger tracking) to SteamVR."
     ))]
     pub hand_skeleton: Switch<HandSkeletonConfig>,
-
-    #[schema(flag = "real-time")]
-    #[schema(strings(
-        help = "Enabling this allows using hand gestures to emulate controller inputs."
-    ))]
-    pub hand_tracking_interaction: Switch<HandTrackingInteractionConfig>,
 
     #[schema(strings(
         display_name = "Prediction",
@@ -1988,23 +1908,6 @@ pub fn session_settings_default() -> SettingsDefault {
                             deviation: 0.05,
                         },
                         force_threshold: 0.8,
-                    },
-                    hand_tracking_interaction: SwitchDefault {
-                        enabled: false,
-                        content: HandTrackingInteractionConfigDefault {
-                            only_touch: false,
-                            pinch_touch_distance: 0.0,
-                            pinch_trigger_distance: 0.25,
-                            curl_touch_distance: 2.0,
-                            curl_trigger_distance: 2.5,
-                            joystick_deadzone: 40.0,
-                            joystick_offset_horizontal: 0.0,
-                            joystick_offset_vertical: 0.0,
-                            joystick_range: 1.0,
-                            repeat_delay: 100,
-                            activation_delay: 50,
-                            deactivation_delay: 100,
-                        },
                     },
                     steamvr_pipeline_frames: 2.1,
                     prediction_mode: PredictionModeDefault {
