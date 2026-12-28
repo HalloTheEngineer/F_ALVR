@@ -13,8 +13,9 @@ use std::time::Instant;
 const DATA_UPDATE_INTERVAL: Duration = Duration::from_secs(1);
 const MIN_COLUMN_SIZE: f32 = 300.0;
 
-// Only the settings that matter for Beat Saber. Everything else (face/body tracking, VMC,
-// passthrough, microphone, post-processing, ...) is removed from the schema shown by this tab.
+// Only the settings that matter for Beat Saber. Everything else (tracking beyond the head and
+// controllers, microphone, post-processing, ...) is removed from the schema shown by this tab.
+// Every path here must exist in the settings schema; the test below checks it.
 const BEAT_SABER_SETTINGS: &[&str] = &[
     // Video
     "video.preferred_fps",
@@ -52,7 +53,8 @@ const BEAT_SABER_SETTINGS: &[&str] = &[
     "headset.controllers.left_controller_position_offset",
     "headset.controllers.left_controller_rotation_offset",
     // Connection
-    "connection.stream_protocol",
+    "connection.preferred_stream_transports.video",
+    "connection.preferred_stream_transports.tracking",
     "connection.packet_size",
     "connection.dscp",
     "connection.server_buffer_config",
@@ -185,5 +187,42 @@ impl BeatSaberTab {
         }
 
         requests
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn find<'a>(entries: &'a [SchemaEntry<SchemaNode>], path: &str) -> Option<&'a SchemaNode> {
+        let (head, tail) = match path.split_once('.') {
+            Some((head, tail)) => (head, Some(tail)),
+            None => (path, None),
+        };
+
+        let entry = entries.iter().find(|entry| entry.name == head)?;
+
+        match (tail, &entry.content) {
+            (None, _) => Some(&entry.content),
+            (Some(tail), SchemaNode::Section { entries, .. }) => find(entries, tail),
+            (Some(tail), SchemaNode::Optional { content, .. })
+            | (Some(tail), SchemaNode::Switch { content, .. }) => match content.as_ref() {
+                SchemaNode::Section { entries, .. } => find(entries, tail),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn allowlist_paths_exist() {
+        let schema = Settings::schema(alvr_session::session_settings_default());
+        let SchemaNode::Section { entries, .. } = &schema else {
+            panic!("settings schema root is not a section")
+        };
+
+        for path in BEAT_SABER_SETTINGS {
+            assert!(find(entries, path).is_some(), "unknown setting path {path}");
+        }
     }
 }
