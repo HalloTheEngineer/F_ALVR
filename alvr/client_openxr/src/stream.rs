@@ -286,6 +286,7 @@ impl StreamContext {
             force_software_decoder: self.config.force_software_decoder,
             max_buffering_frames: self.config.max_buffering_frames,
             buffering_history_weight: self.config.buffering_history_weight,
+            refresh_rate: self.config.refresh_rate_hint,
             options: self.config.decoder_options.clone(),
             config_buffer: config_nal,
         };

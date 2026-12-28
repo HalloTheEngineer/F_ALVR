@@ -280,6 +280,20 @@ fn decoder_lifecycle(
         }
     }
 
+    // Ask the codec for the low latency path and for the frame rate we actually decode at.
+    // Both are only hints: the codec ignores them if it does not support them. Explicit
+    // decoder_options still win.
+    if !config
+        .options
+        .iter()
+        .any(|(key, _)| key == "operating-rate")
+    {
+        format.set_f32("operating-rate", config.refresh_rate);
+    }
+    if !config.options.iter().any(|(key, _)| key == "low-latency") {
+        format.set_i32("low-latency", 1);
+    }
+
     info!("Using AMediaCodec format:{} ", format);
 
     let decoder = if config.force_software_decoder {
