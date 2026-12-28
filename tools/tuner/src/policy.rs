@@ -184,6 +184,17 @@ impl Policy {
         Ok(adopted)
     }
 
+    /// Orders the knobs to test, most promising first. Unknown ids keep their relative order
+    /// at the end.
+    pub fn reorder(&mut self, priority: &[&str]) {
+        self.knobs.sort_by_key(|knob| {
+            priority
+                .iter()
+                .position(|id| *id == knob.id)
+                .unwrap_or(usize::MAX)
+        });
+    }
+
     pub fn champion_value(&self, knob: &str) -> Option<&Value> {
         self.state.champion.get(knob)
     }

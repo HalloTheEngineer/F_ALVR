@@ -37,6 +37,9 @@ fights a manual choice).
 
 ## The protocol
 
+- **Order**: songs are analysed for timing dispersion, direction errors and misses;
+  the knob that matches the dominant loss (prediction for loose timing, poll divisor
+  for wrong-direction cuts) is tested first.
 - **Champion**: the current best-known value, persisted in `state.json`.
 - **Challenger**: exactly one knob away from the champion, from a bounded list.
 - Per song: the challenger runs with probability `explore_rate` (default 0.25), never

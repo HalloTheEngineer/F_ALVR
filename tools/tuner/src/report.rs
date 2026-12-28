@@ -149,6 +149,30 @@ pub fn build(ledger: &Ledger, state: &State, options: &PolicyOptions, knobs: &[K
         ));
     }
 
+    let playstyle = crate::playstyle::analyse(rows);
+    markdown.push_str(
+        "## Playstyle
+
+",
+    );
+    markdown.push_str(&format!(
+        "- {} songs, {} notes: p95 timing error {:.0} ms, {:.1}% direction errors, {:.2}% misses, swing {:.2}
+",
+        playstyle.songs,
+        playstyle.notes,
+        playstyle.p95_time_dev_ms,
+        playstyle.direction_error_rate * 100.0,
+        playstyle.miss_rate * 100.0,
+        playstyle.swing_rating
+    ));
+    markdown.push_str(&format!(
+        "- tuning order: {} ({})
+
+",
+        playstyle.priority.join(" -> "),
+        playstyle.summary
+    ));
+
     markdown.push_str(
         "## Scope
 

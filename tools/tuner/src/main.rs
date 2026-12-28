@@ -3,6 +3,7 @@ mod config;
 mod events;
 mod ledger;
 mod live;
+mod playstyle;
 mod policy;
 mod replay;
 mod report;
@@ -203,6 +204,17 @@ fn cmd_run(args: &Args) -> Result<()> {
     for change in policy.adopt_settings(&settings)? {
         println!("adopted the active value: {change}");
     }
+
+    // Pick the first knob from how the player is actually losing points.
+    let playstyle = playstyle::analyse(ledger.rows());
+    policy.reorder(&playstyle.priority);
+    println!(
+        "playstyle: {} songs, p95 timing {:.0} ms, {:.1}% direction errors; order {}",
+        playstyle.songs,
+        playstyle.p95_time_dev_ms,
+        playstyle.direction_error_rate * 100.0,
+        playstyle.priority.join(" -> ")
+    );
     policy.state.save(&config.data_dir.join(STATE_FILE))?;
 
     // Do not re-ingest songs that were already recorded, and ignore everything that predates
