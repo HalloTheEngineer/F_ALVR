@@ -1,5 +1,8 @@
 ALVR LATENCY EXPERIMENTS - RUNBOOK (dual boot)
 ===============================================
+NOTE: this manual protocol is superseded by tools/tuner (see tools/tuner/README.md),
+which runs the same interleaved trials automatically from replays. Keep this file
+for the restart-flagged settings the tuner only reports.
 
 Goal: reduce end-to-end latency for Beat Saber, prioritizing consistency (p99 /
 frame spikes). All experiments run on Windows; telemetry is collected into this

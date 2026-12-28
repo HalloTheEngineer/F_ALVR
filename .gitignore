@@ -74,3 +74,9 @@ cmake-build-debug/
 
 *.jks
 /artifacts/
+
+# tuner ledger and the plugin's build output
+/tools/tuner/runs/
+/tools/tuner/target/
+/tools/bsplugin/**/bin/
+/tools/bsplugin/**/obj/

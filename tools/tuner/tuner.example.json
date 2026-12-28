@@ -1,0 +1,14 @@
+{
+  "_comment": "Copy to tuner.json to override the defaults. Paths are resolved relative to this directory.",
+  "alvr_config": null,
+  "replay_dir": null,
+  "data_dir": "runs",
+  "explore_rate": 0.25,
+  "min_songs_per_arm": 8,
+  "max_challenger_songs": 24,
+  "noise_floor": 0.01,
+  "apply_window_s": 25,
+  "apply": false,
+  "bsdatapuller_url": "ws://127.0.0.1:2946/BSDataPuller/LiveData",
+  "plugin_state": null
+}
