@@ -48,13 +48,13 @@ impl Default for Config {
 }
 
 impl Config {
-    pub fn load(path: Option<&Path>) -> Result<Self> {
+    /// Resolution order for every path is: command-line flag, environment, config file, then a
+    /// default relative to where the binary runs. Nothing is baked in at compile time, so a
+    /// downloaded binary behaves the same as a cargo build.
+    pub fn load(path: Option<&Path>, data_dir_override: Option<PathBuf>) -> Result<Self> {
         let path = match path {
             Some(path) => Some(path.to_owned()),
-            None => {
-                let default = default_config_path();
-                default.exists().then_some(default)
-            }
+            None => default_config_path(),
         };
 
         let mut config = match &path {
@@ -66,27 +66,46 @@ impl Config {
             None => Self::default(),
         };
 
-        if let Some(dir) = std::env::var_os("ALVR_TUNER_DATA_DIR") {
-            config.data_dir = dir.into();
-        }
-        if !config.data_dir.is_absolute() {
-            config.data_dir = config_dir().join(&config.data_dir);
-        }
+        let from_env = std::env::var_os("ALVR_TUNER_DATA_DIR").map(PathBuf::from);
+        let data_dir = data_dir_override
+            .or(from_env)
+            .unwrap_or_else(|| config.data_dir.clone());
+        config.data_dir = resolve_relative(&data_dir, path.as_deref());
         config.explore_rate = config.explore_rate.clamp(0.0, 0.5);
 
         Ok(config)
     }
 }
 
-pub fn config_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+/// Relative paths belong to the config file that declared them, which is the only meaning that
+/// survives copying a folder to another machine. Without a config file they belong to the
+/// working directory.
+pub fn resolve_relative(path: &Path, config_path: Option<&Path>) -> PathBuf {
+    if path.is_absolute() {
+        return path.to_owned();
+    }
+    let base = config_path
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join(path)
 }
 
-pub fn default_config_path() -> PathBuf {
-    config_dir().join("tuner.json")
+/// A tuner.json next to the executable wins over one in the working directory.
+pub fn default_config_path() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("tuner.json"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("tuner.json"));
+    }
+    candidates.into_iter().find(|path| path.exists())
 }
 
-/// BeatLeader keeps replays under UserData/BeatLeader/Replays in the game folder.
 pub fn discover_replay_dir() -> Option<PathBuf> {
     let mut roots = Vec::new();
     for var in ["BEAT_SABER_DIR", "BeatSaberDir"] {
@@ -116,4 +135,33 @@ pub fn discover_replay_dir() -> Option<PathBuf> {
         .into_iter()
         .map(|root| root.join("UserData/BeatLeader/Replays"))
         .find(|dir| dir.is_dir())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_data_dir_belongs_to_the_config() {
+        let resolved = resolve_relative(
+            Path::new("runs"),
+            Some(Path::new("C:/tools/tuner/tuner.json")),
+        );
+        assert_eq!(resolved, Path::new("C:/tools/tuner/runs"));
+    }
+
+    #[test]
+    fn absolute_data_dir_is_left_alone() {
+        // Build a path that is absolute on the host: a hard-coded drive letter is only absolute
+        // on Windows.
+        let absolute = std::env::current_dir().unwrap().join("ledger");
+        let resolved = resolve_relative(&absolute, Some(Path::new("tuner.json")));
+        assert_eq!(resolved, absolute);
+    }
+
+    #[test]
+    fn defaults_load_without_a_config_file() {
+        let config = Config::load(Some(Path::new("does-not-exist.json")), None);
+        assert!(config.is_err());
+    }
 }

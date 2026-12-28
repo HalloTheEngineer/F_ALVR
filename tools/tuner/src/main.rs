@@ -54,6 +54,7 @@ fn run() -> Result<()> {
 struct Args {
     command: String,
     config: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
     apply: bool,
     alvr_config: Option<PathBuf>,
     replay_dir: Option<PathBuf>,
@@ -67,6 +68,7 @@ impl Args {
         let mut parsed = Self {
             command: "run".into(),
             config: None,
+            data_dir: None,
             apply: false,
             alvr_config: None,
             replay_dir: None,
@@ -80,6 +82,7 @@ impl Args {
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--config" => parsed.config = Some(next_value(&mut args, "--config")?.into()),
+                "--data-dir" => parsed.data_dir = Some(next_value(&mut args, "--data-dir")?.into()),
                 "--alvr-config" => {
                     parsed.alvr_config = Some(next_value(&mut args, "--alvr-config")?.into())
                 }
@@ -123,7 +126,8 @@ fn print_help() {
            simulate   run the policy against a synthetic player (no game needed)\n\
          \n\
          Flags:\n\
-           --config <path>       tuner.json (default tools/tuner/tuner.json)\n\
+           --config <path>       tuner.json (default: next to the executable, else the cwd)\n\
+           --data-dir <path>     ledger and state directory (default: runs/ next to the config)\n\
            --alvr-config <path>  ALVR session.json (default: discovered)\n\
            --replay-dir <path>   BeatLeader replay folder (default: discovered)\n\
            --apply               really write settings (default: dry run)\n\
@@ -134,7 +138,7 @@ fn print_help() {
 }
 
 fn load_config(args: &Args) -> Result<Config> {
-    let mut config = Config::load(args.config.as_deref())?;
+    let mut config = Config::load(args.config.as_deref(), args.data_dir.clone())?;
     if args.apply {
         config.apply = true;
     }
@@ -189,6 +193,9 @@ fn cmd_run(args: &Args) -> Result<()> {
             .map(|user_data| user_data.join("ALVRTuner/state.json"))
     });
     println!("data directory {}", config.data_dir.display());
+    if let Some(path) = args.config.as_deref() {
+        println!("config {}", path.display());
+    }
 
     std::fs::create_dir_all(&config.data_dir)?;
     let mut ledger = Ledger::open(config.data_dir.join(LEDGER_FILE))?;

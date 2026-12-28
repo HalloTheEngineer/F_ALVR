@@ -73,26 +73,29 @@ input and prediction latency instead of map difficulty.
 - Crash recovery: on start the tuner adopts whatever is *actually* active as the
   champion, so a killed run cannot leave a forgotten challenger in place.
 
-## Usage (Windows, from the streamer folder)
+## Usage
+
+Unzip the release artifact (`ALVR tuner (windows-latest)` or the Linux build) anywhere and
+run it from that folder:
 
 ```powershell
-# dry run: record and decide, but never write settings
-cargo run --manifest-path tools/tuner/Cargo.toml
-# dry run records reality and prints what it would have done; decisions
-# (and therefore promotions) only happen when settings can actually change.
-
-# once the ledger looks sane, let it write settings
-cargo run --manifest-path tools/tuner/Cargo.toml -- run --apply
-
-# while playing: another terminal
-cargo run --manifest-path tools/tuner/Cargo.toml -- status
-cargo run --manifest-path tools/tuner/Cargo.toml -- report
-cargo run --manifest-path tools/tuner/Cargo.toml -- freeze
+.\alvr_tuner.exe            # dry run: records songs and decides, writes no settings
+.\alvr_tuner.exe --apply    # automatic: changes one live setting between songs
+.\alvr_tuner.exe status     # champion, active candidate, recent songs
+.\alvr_tuner.exe report     # writes runs/report.md and runs/recommended.json
+.\alvr_tuner.exe freeze     # stop writing; unfreeze resumes and adopts the active values
 ```
 
-Discovery: `session.json` from `ALVR_CONFIG_DIR`, the working directory or
-`%APPDATA%\alvr`; replays from `BEAT_SABER_DIR` plus the usual Steam library paths.
-Override both with `--alvr-config` and `--replay-dir`.
+Paths are resolved at runtime, never baked in at build time, so a downloaded binary
+behaves exactly like a cargo build:
+
+- `tuner.json` is looked up next to the executable first, then in the working directory
+  (or pass `--config`). A relative `data_dir` inside it resolves against the config file's
+  own folder, so the whole folder can be moved to another machine.
+- Without a config, output goes to `runs/` in the working directory; `--data-dir` overrides.
+- `session.json` is found via `ALVR_CONFIG_DIR`, the working directory or `%APPDATA%\alvr`;
+  replays via `BEAT_SABER_DIR` plus the usual Steam library paths. Both can be set in
+  `tuner.json` or with `--alvr-config` / `--replay-dir`.
 
 ## Output
 
