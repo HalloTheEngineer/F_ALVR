@@ -702,51 +702,9 @@ pub struct GameAudioConfig {
 }
 
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-pub enum MicrophoneDevicesConfig {
-    Automatic,
-    #[schema(strings(display_name = "Virtual Audio Cable"))]
-    VAC,
-    #[schema(strings(display_name = "VB Cable"))]
-    VBCable,
-    #[schema(strings(display_name = "VoiceMeeter"))]
-    VoiceMeeter,
-    #[schema(strings(display_name = "VoiceMeeter Aux"))]
-    VoiceMeeterAux,
-    #[schema(strings(display_name = "VoiceMeeter VAIO3"))]
-    VoiceMeeterVaio3,
-    Custom {
-        #[schema(strings(help = "This device is used by ALVR to output microphone audio"))]
-        sink: CustomAudioDeviceConfig,
-        #[schema(strings(help = "This device is set in SteamVR as the default microphone"))]
-        source: CustomAudioDeviceConfig,
-    },
-}
-
-// Note: sample rate is a free parameter for microphone, because both server and client supports
-// resampling. In contrary, for game audio, the server does not support resampling.
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-#[schema(collapsible)]
-pub struct MicrophoneConfig {
-    #[cfg_attr(target_os = "linux", schema(flag = "hidden"))]
-    pub devices: MicrophoneDevicesConfig,
-
-    pub buffering: AudioBufferingConfig,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
 pub struct AudioConfig {
     #[schema(strings(display_name = "Headset speaker"))]
     pub game_audio: Switch<GameAudioConfig>,
-
-    #[cfg_attr(
-        windows,
-        schema(strings(
-            display_name = "Headset microphone",
-            notice = r"To be able to use the microphone on Windows, you need to install Virtual Audio Cable"
-        ))
-    )]
-    #[cfg_attr(not(windows), schema(strings(display_name = "Headset microphone")))]
-    pub microphone: Switch<MicrophoneConfig>,
 }
 
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
@@ -1305,7 +1263,6 @@ pub enum SocketTransport {
 pub struct PreferredStreamTransportsConfig {
     pub video: SocketTransport,
     pub game_audio: SocketTransport,
-    pub microphone: SocketTransport,
     pub tracking: SocketTransport,
     pub haptics: SocketTransport,
     pub statistics: SocketTransport,
@@ -1875,24 +1832,6 @@ pub fn session_settings_default() -> SettingsDefault {
                     },
                 },
             },
-            microphone: SwitchDefault {
-                enabled: cfg!(target_os = "linux"),
-                content: MicrophoneConfigDefault {
-                    gui_collapsed: true,
-                    devices: MicrophoneDevicesConfigDefault {
-                        Custom: MicrophoneDevicesConfigCustomDefault {
-                            source: default_custom_audio_device.clone(),
-                            sink: default_custom_audio_device,
-                        },
-                        variant: MicrophoneDevicesConfigDefaultVariant::Automatic,
-                    },
-                    buffering: AudioBufferingConfigDefault {
-                        gui_collapsed: true,
-                        average_buffering_ms: 50,
-                        batch_ms: 10,
-                    },
-                },
-            },
         },
         headset: HeadsetConfigDefault {
             emulation_mode: HeadsetEmulationModeDefault {
@@ -2125,9 +2064,6 @@ pub fn session_settings_default() -> SettingsDefault {
                     variant: SocketTransportDefaultVariant::Udp,
                 },
                 game_audio: SocketTransportDefault {
-                    variant: SocketTransportDefaultVariant::Udp,
-                },
-                microphone: SocketTransportDefault {
                     variant: SocketTransportDefaultVariant::Udp,
                 },
                 tracking: SocketTransportDefault {

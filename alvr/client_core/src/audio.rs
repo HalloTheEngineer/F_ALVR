@@ -6,8 +6,8 @@ use alvr_common::{
 use alvr_session::AudioBufferingConfig;
 use alvr_sockets::{StreamReceiver, StreamSender};
 use ndk::audio::{
-    AudioCallbackResult, AudioDirection, AudioError, AudioFormat, AudioInputPreset,
-    AudioPerformanceMode, AudioSharingMode, AudioStreamBuilder,
+    AudioCallbackResult, AudioDirection, AudioFormat, AudioPerformanceMode, AudioSharingMode,
+    AudioStreamBuilder,
 };
 use std::{
     collections::VecDeque,
@@ -16,81 +16,6 @@ use std::{
     time::Duration,
 };
 
-const INPUT_SAMPLES_MAX_BUFFER_COUNT: usize = 20;
-const INPUT_RECV_TIMEOUT: Duration = Duration::from_millis(20);
-
-#[allow(unused_variables)]
-pub fn record_audio_blocking(
-    is_running: Arc<dyn Fn() -> bool + Send + Sync>,
-    mut sender: StreamSender<()>,
-    device: &Device,
-    channels_count: u16,
-    mute: bool,
-) -> Result<()> {
-    assert_eq!(
-        channels_count, 1,
-        "This code only supports mono microphone input"
-    );
-
-    let sample_rate = alvr_audio::input_sample_rate(device)?;
-
-    let error = Arc::new(Mutex::new(None::<AudioError>));
-
-    let (samples_sender, samples_receiver) =
-        mpsc::sync_channel::<Vec<u8>>(INPUT_SAMPLES_MAX_BUFFER_COUNT);
-
-    let stream = AudioStreamBuilder::new()?
-        .direction(AudioDirection::Input)
-        .channel_count(1)
-        .sample_rate(sample_rate as _)
-        .format(AudioFormat::PCM_I16)
-        .input_preset(AudioInputPreset::VoiceCommunication)
-        .performance_mode(AudioPerformanceMode::LowLatency)
-        .sharing_mode(AudioSharingMode::Shared)
-        .data_callback(Box::new(move |_, data_ptr, frames_count| {
-            let buffer_size = frames_count as usize * mem::size_of::<i16>();
-
-            let sample_buffer =
-                unsafe { slice::from_raw_parts(data_ptr as *mut u8, buffer_size) }.to_vec();
-
-            // it will block only when the channel is full
-            samples_sender.send(sample_buffer).ok();
-
-            AudioCallbackResult::Continue
-        }))
-        .error_callback({
-            let error = Arc::clone(&error);
-            Box::new(move |_, e| *error.lock() = Some(e.into()))
-        })
-        .open_stream()?;
-
-    // If configuration changed, the stream must be restarted
-    if stream.channel_count() != 1
-        || stream.sample_rate() != sample_rate as i32
-        || stream.format() != AudioFormat::PCM_I16
-    {
-        bail!("Invalid audio configuration");
-    }
-
-    stream.request_start()?;
-
-    while is_running() && error.lock().is_none() {
-        while let Ok(sample_buffer) = samples_receiver.recv_timeout(INPUT_RECV_TIMEOUT) {
-            sender.send_header_with_payload(&(), &sample_buffer).ok();
-        }
-    }
-
-    // Note: request_stop() is asynchronous, and must be called always, even on error
-    stream.request_stop()?;
-
-    if let Some(e) = *error.lock() {
-        return Err(e.into());
-    }
-
-    Ok(())
-}
-
-#[allow(unused_variables)]
 pub fn play_audio_loop(
     is_running: impl Fn() -> bool,
     device: &Device,

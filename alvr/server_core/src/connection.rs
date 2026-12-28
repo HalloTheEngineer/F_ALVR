@@ -813,26 +813,6 @@ fn connection_pipeline(
         if let Switch::Enabled(game_audio_config) = &initial_settings.audio.game_audio {
             let game_audio_device =
                 alvr_audio::new_output(game_audio_config.device.as_ref()).to_con()?;
-
-            if let Switch::Enabled(microphone_config) = &initial_settings.audio.microphone
-                && matches!(
-                    microphone_config.devices,
-                    alvr_session::MicrophoneDevicesConfig::VAC
-                        | alvr_session::MicrophoneDevicesConfig::VBCable
-                )
-            {
-                let (sink, _) =
-                    alvr_audio::new_virtual_microphone_pair(microphone_config.devices.clone())
-                        .to_con()?;
-
-                // VoiceMeeter and Custom devices may have arbitrary internal routing.
-                // Therefore, we cannot detect the loopback issue without knowing the routing.
-                if alvr_audio::is_same_device(&game_audio_device, &sink) {
-                    con_bail!("Game audio and microphone cannot point to the same device!");
-                }
-            }
-
-            alvr_audio::input_sample_rate(&game_audio_device).to_con()?
         } else {
             0
         };
@@ -936,8 +916,6 @@ fn connection_pipeline(
     });
 
     // Audio streams (common for all platforms)
-    let mut microphone_receiver =
-        socket.subscribe_to_stream(AUDIO, preferred_transports.microphone, MAX_UNREAD_PACKETS);
     let game_audio_sender = socket.request_stream(AUDIO, preferred_transports.game_audio);
 
     // ---------- GAME AUDIO THREAD (NON-LINUX) ----------
@@ -1013,64 +991,11 @@ fn connection_pipeline(
         thread::spawn(|| ())
     };
 
-    // ---------- MICROPHONE THREAD (NON-LINUX) ----------
-
-    #[cfg(not(target_os = "linux"))]
-    let microphone_thread = if let Switch::Enabled(config) =
-        initial_settings.audio.microphone.clone()
-    {
-        #[allow(unused_variables)]
-        let (sink, source) = alvr_audio::new_virtual_microphone_pair(config.devices).to_con()?;
-
-        #[cfg(windows)]
-        if let Ok(id) = alvr_audio::get_windows_device_id(&source) {
-            ctx.events_sender
-                .send(ServerCoreEvent::SetOpenvrProperty {
-                    device_id: *alvr_common::HEAD_ID,
-                    prop: alvr_session::OpenvrProperty {
-                        key: alvr_session::OpenvrPropKey::AudioDefaultRecordingDeviceIdString,
-                        value: id,
-                    },
-                })
-                .ok();
-        }
-
-        let client_hostname = client_hostname.clone();
-
-        thread::spawn(move || {
-            alvr_common::show_err(alvr_audio::play_audio_loop(
-                {
-                    let client_hostname = client_hostname.clone();
-                    move || is_streaming(&client_hostname)
-                },
-                &sink,
-                1,
-                streaming_caps.microphone_sample_rate,
-                config.buffering,
-                &mut microphone_receiver,
-            ));
-        })
-    } else {
-        thread::spawn(|| ())
-    };
-
-    // ---------- LINUX AUDIO THREAD (GAME AUDIO AND MICROPHONE) ----------
+    // ---------- LINUX AUDIO THREAD (GAME AUDIO) ----------
 
     #[cfg(target_os = "linux")]
     let audio_thread = {
         use alvr_audio::linux::{self, AudioInfo};
-        let mic = if let Switch::Enabled(config) = initial_settings.audio.microphone.clone() {
-            Some((
-                AudioInfo {
-                    sample_rate: streaming_caps.microphone_sample_rate,
-                    channel_count: 1,
-                },
-                config.buffering,
-            ))
-        } else {
-            None
-        };
-
         let audio_info = initial_settings
             .audio
             .game_audio
@@ -1080,7 +1005,7 @@ fn connection_pipeline(
                 channel_count: 2,
             });
 
-        if mic.is_some() || audio_info.is_some() {
+        if audio_info.is_some() {
             let client_hostname = client_hostname.clone();
             thread::spawn(move || {
                 linux::audio_loop(
@@ -1090,8 +1015,6 @@ fn connection_pipeline(
                     },
                     game_audio_sender,
                     audio_info,
-                    &mut microphone_receiver,
-                    mic,
                 );
             })
         } else {
@@ -1535,7 +1458,6 @@ fn connection_pipeline(
     #[cfg(not(target_os = "linux"))]
     game_audio_thread.join().ok();
     #[cfg(not(target_os = "linux"))]
-    microphone_thread.join().ok();
     #[cfg(target_os = "linux")]
     audio_thread.join().ok();
     tracking_receive_thread.join().ok();

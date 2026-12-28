@@ -6,14 +6,14 @@
 )]
 
 mod c_api;
+
+#[cfg(target_os = "android")]
+mod audio;
 mod connection;
 mod logging_backend;
 mod sockets;
 mod statistics;
 mod storage;
-
-#[cfg(target_os = "android")]
-mod audio;
 
 pub mod video_decoder;
 
@@ -89,7 +89,7 @@ pub struct ClientCoreContext {
 }
 
 impl ClientCoreContext {
-    /// On Android, requests microphone permission together with the additional permissions.
+    /// On Android, requests the additional permissions at startup.
     #[cfg_attr(not(target_os = "android"), expect(unused_variables))]
     pub fn new(capabilities: ClientCapabilities, additional_permissions: Vec<&str>) -> Self {
         dbg_client_core!("Create");
@@ -102,13 +102,6 @@ impl ClientCoreContext {
 
         #[cfg(target_os = "android")]
         {
-            #[cfg(not(feature = "lite"))]
-            {
-                let mut permissions = additional_permissions;
-                permissions.push(alvr_system_info::MICROPHONE_PERMISSION);
-                alvr_system_info::try_get_permissions(&permissions);
-            }
-            #[cfg(feature = "lite")]
             alvr_system_info::try_get_permissions(&additional_permissions);
             alvr_system_info::set_wifi_lock(true);
         }

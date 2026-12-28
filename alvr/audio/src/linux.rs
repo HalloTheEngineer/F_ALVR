@@ -82,10 +82,7 @@ pub fn audio_loop(
     is_running: impl Fn() -> bool,
     sender: StreamSender<()>,
     speaker_info: Option<AudioInfo>,
-    receiver: &mut StreamReceiver<()>,
-    mic_info: Option<(AudioInfo, AudioBufferingConfig)>,
 ) {
-    let sample_queue = Arc::new(Mutex::new(VecDeque::new()));
     MIC_STREAMING.store(false, Ordering::Relaxed);
 
     let (pw_sender, pw_receiver) = pipewire::channel::channel();
@@ -96,12 +93,8 @@ pub fn audio_loop(
     }
 
     let pw_thread = thread::spawn({
-        let sample_queue = sample_queue.clone();
-        let mic_info = mic_info.as_ref().map(|(info, _)| *info);
-
         move || {
-            if let Err(e) = pw_main_loop(pw_receiver, sender, speaker_info, sample_queue, mic_info)
-            {
+            if let Err(e) = pw_main_loop(pw_receiver, sender, speaker_info) {
                 error!("Unhandled pipewire audio device error, please report it on GitHub: {e}");
             }
             debug!("Pipewire audio loop exiting");
@@ -109,34 +102,7 @@ pub fn audio_loop(
     });
 
     while is_running() {
-        if let Some((mic_info, buffering)) = &mic_info {
-            let rate = mic_info.sample_rate as usize;
-
-            let batch_frames_count = rate * buffering.batch_ms as usize / 1000;
-            let average_buffer_frames_count = rate * buffering.average_buffering_ms as usize / 1000;
-
-            if let Err(e) = crate::receive_samples_loop(
-                || is_running() && MIC_STREAMING.load(Ordering::Relaxed),
-                receiver,
-                sample_queue.clone(),
-                mic_info.channel_count as usize,
-                batch_frames_count,
-                average_buffer_frames_count,
-            ) {
-                error!("Receive samples loop encountered error {e:?}");
-            }
-
-            // if we end up here then no consumer is currently connected to the output
-            // so discard audio packets to not cause a buildup
-            if matches!(
-                receiver.recv(Duration::from_millis(500)),
-                Err(ConnectionError::Other(_))
-            ) {
-                break;
-            }
-        } else {
-            sleep(Duration::from_millis(500));
-        }
+        sleep(Duration::from_millis(500));
     }
 
     if pw_sender.send(Terminate).is_err() {
@@ -155,8 +121,6 @@ fn pw_main_loop(
     pw_receiver: Receiver<Terminate>,
     audio_sender: StreamSender<()>,
     speaker_info: Option<AudioInfo>,
-    sample_queue: Arc<Mutex<VecDeque<f32>>>,
-    mic_info: Option<AudioInfo>,
 ) -> Result<(), pipewire::Error> {
     debug!("Starting pipewire thread");
     let mainloop = MainLoopRc::new(None)?;
@@ -174,18 +138,6 @@ fn pw_main_loop(
         Some(create_speaker_stream(
             &pw_core,
             audio_sender,
-            info.sample_rate,
-            info.channel_count,
-        )?)
-    } else {
-        None
-    };
-
-    let _mic = if let Some(info) = mic_info {
-        debug!("Creating pw microphone stream");
-        Some(create_mic_stream(
-            &pw_core,
-            sample_queue,
             info.sample_rate,
             info.channel_count,
         )?)
@@ -256,56 +208,6 @@ fn create_speaker_stream(
 
     stream.connect(
         Direction::Input,
-        None,
-        StreamFlags::AUTOCONNECT | StreamFlags::MAP_BUFFERS,
-        &mut [Pod::from_bytes(&audio_info_to_vec(audio_info)).unwrap()],
-    )?;
-
-    Ok((stream, listener))
-}
-
-fn create_mic_stream(
-    pw_core: &CoreRc,
-    sample_queue: Arc<Mutex<VecDeque<f32>>>,
-    sample_rate: u32,
-    channel_count: u32,
-) -> Result<(StreamRc, StreamListener<f32>), pipewire::Error> {
-    let stream = StreamRc::new(
-        pw_core.clone(),
-        "alvr-mic",
-        properties::properties! {
-            *keys::NODE_NAME => "ALVR Microphone",
-            *keys::MEDIA_NAME => "alvr-mic",
-            *keys::MEDIA_TYPE => "Audio",
-            *keys::MEDIA_CATEGORY => "Playback",
-            *keys::MEDIA_CLASS => "Audio/Source",
-            *keys::MEDIA_ROLE => "Communication",
-        },
-    )?;
-
-    let chan_size = std::mem::size_of::<f32>();
-    let listener: StreamListener<f32> = stream
-        .add_local_listener()
-        .state_changed(move |_, _, _, new_state| {
-            MIC_STREAMING.store(new_state == StreamState::Streaming, Ordering::Relaxed);
-        })
-        .process(move |stream, _| {
-            fill_pw_buf(
-                sample_queue.clone(),
-                chan_size,
-                channel_count as usize,
-                stream,
-            );
-        })
-        .register()?;
-
-    let mut audio_info = AudioInfoRaw::new();
-    audio_info.set_format(AudioFormat::F32LE);
-    audio_info.set_rate(sample_rate);
-    audio_info.set_channels(channel_count);
-
-    stream.connect(
-        Direction::Output,
         None,
         StreamFlags::AUTOCONNECT | StreamFlags::MAP_BUFFERS,
         &mut [Pod::from_bytes(&audio_info_to_vec(audio_info)).unwrap()],

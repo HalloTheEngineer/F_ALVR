@@ -158,10 +158,6 @@ fn connection_pipeline(
 
     *connection_state_lock = ConnectionState::Connecting;
 
-    // TODO: Don't fetch cpal sample rate, get directly from AAudio
-    let microphone_sample_rate =
-        alvr_audio::input_sample_rate(&alvr_audio::new_input(None).to_con()?).to_con()?;
-
     dbg_connection!("connection_pipeline: Send stream capabilities");
     handshake_connection
         .send(&ClientConnectionResult::ConnectionAccepted(Box::new(
@@ -174,7 +170,6 @@ fn connection_pipeline(
                         default_view_resolution: capabilities.default_view_resolution,
                         max_view_resolution: capabilities.max_view_resolution,
                         refresh_rates: capabilities.refresh_rates,
-                        microphone_sample_rate,
                         foveated_encoding: capabilities.foveated_encoding,
                         encoder_high_profile: capabilities.encoder_high_profile,
                         encoder_10_bits: capabilities.encoder_10_bits,
@@ -338,43 +333,6 @@ fn connection_pipeline(
     } else {
         thread::spawn(|| ())
     };
-
-    // ---------- MICROPHONE STREAM ----------
-
-    let microphone_thread = if matches!(settings.audio.microphone, Switch::Enabled(_)) {
-        let device = alvr_audio::new_input(None).to_con()?;
-
-        let microphone_sender = socket.request_stream(AUDIO, preferred_transports.microphone);
-        thread::spawn({
-            let ctx = Arc::clone(&ctx);
-            move || {
-                while is_streaming(&ctx) {
-                    let ctx = Arc::clone(&ctx);
-                    match audio::record_audio_blocking(
-                        Arc::new(move || is_streaming(&ctx)),
-                        microphone_sender.clone(),
-                        &device,
-                        1,
-                        false,
-                    ) {
-                        Ok(()) => break,
-                        Err(e) => {
-                            error!("Audio record error: {e}");
-
-                            continue;
-                        }
-                    }
-                }
-            }
-        })
-    } else {
-        thread::spawn(|| ())
-    };
-
-    // ---------- TRACKING STREAM ----------
-
-    let tracking_sender = socket.request_stream(TRACKING, preferred_transports.tracking);
-    *ctx.tracking_sender.lock() = Some(tracking_sender);
 
     // ---------- HAPTICS STREAM ----------
 
@@ -602,7 +560,6 @@ fn connection_pipeline(
 
     video_receive_thread.join().ok();
     game_audio_thread.join().ok();
-    microphone_thread.join().ok();
     haptics_receive_thread.join().ok();
     control_send_thread.join().ok();
     control_receive_thread.join().ok();
