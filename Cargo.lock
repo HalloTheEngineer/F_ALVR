@@ -458,7 +458,6 @@ dependencies = [
  "alvr_common",
  "alvr_filesystem",
  "alvr_system_info",
- "bytemuck",
  "regex",
  "serde",
  "serde_json",

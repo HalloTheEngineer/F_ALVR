@@ -3,7 +3,6 @@ use alvr_common::{
     LogSeverityDefaultVariant,
 };
 use alvr_system_info::{ClientFlavor, ClientFlavorDefault, ClientFlavorDefaultVariant};
-use bytemuck::{Pod, Zeroable};
 use serde::{Deserialize, Serialize};
 use settings_schema::{
     ArrayDefault, DictionaryDefault, OptionalDefault, SettingsSchema, Switch, SwitchDefault,
@@ -482,31 +481,6 @@ pub struct FoveatedEncodingConfig {
     pub edge_ratio: [f32; 2],
 }
 
-#[repr(C)]
-#[derive(SettingsSchema, Clone, Copy, Serialize, Deserialize, Pod, Zeroable)]
-pub struct ColorCorrectionConfig {
-    #[schema(gui(slider(min = -1.0, max = 1.0, step = 0.001)))]
-    #[schema(flag = "steamvr-restart")]
-    pub brightness: f32,
-
-    #[schema(gui(slider(min = -1.0, max = 1.0, step = 0.001)))]
-    #[schema(flag = "steamvr-restart")]
-    pub contrast: f32,
-
-    #[schema(gui(slider(min = -1.0, max = 1.0, step = 0.01)))]
-    #[schema(flag = "steamvr-restart")]
-    pub saturation: f32,
-
-    #[schema(gui(slider(min = 0.0, max = 5.0, step = 0.01)))]
-    #[schema(flag = "steamvr-restart")]
-    pub gamma: f32,
-
-    #[schema(gui(slider(min = -1.0, max = 5.0, step = 0.01)))]
-    #[schema(flag = "steamvr-restart")]
-    pub sharpening: f32,
-}
-
-#[repr(u8)]
 #[derive(SettingsSchema, Serialize, Deserialize, Debug, Copy, Clone, PartialEq, Eq, Default)]
 #[schema(gui = "button_group")]
 pub enum CodecType {
@@ -548,9 +522,6 @@ For eye-tracked foveation, enable Headset > Face tracking > Sink > Eye-tracked f
     ))]
     #[schema(flag = "steamvr-restart")]
     pub foveated_encoding: Switch<FoveatedEncodingConfig>,
-
-    #[schema(flag = "steamvr-restart")]
-    pub color_correction: Switch<ColorCorrectionConfig>,
 
     #[schema(
         strings(
@@ -1487,16 +1458,6 @@ pub fn session_settings_default() -> SettingsDefault {
                 },
             },
             force_software_decoder: false,
-            color_correction: SwitchDefault {
-                enabled: false,
-                content: ColorCorrectionConfigDefault {
-                    brightness: 0.,
-                    contrast: 0.,
-                    saturation: 0.5,
-                    gamma: 1.,
-                    sharpening: 0.5,
-                },
-            },
         },
         audio: AudioConfigDefault {
             game_audio: SwitchDefault {

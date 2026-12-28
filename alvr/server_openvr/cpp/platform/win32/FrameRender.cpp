@@ -392,51 +392,6 @@ bool FrameRender::Startup() {
     ComPtr<ID3D11VertexShader> quadVertexShader
         = CreateVertexShader(m_pD3DRender->GetDevice(), quadShaderCSO);
 
-    enableColorCorrection = Settings_Instance()->m_enableColorCorrection;
-    if (enableColorCorrection) {
-        std::vector<uint8_t> colorCorrectionShaderCSO(
-            COLOR_CORRECTION_CSO_PTR, COLOR_CORRECTION_CSO_PTR + COLOR_CORRECTION_CSO_LEN
-        );
-
-        ComPtr<ID3D11Texture2D> colorCorrectedTexture = CreateTexture(
-            m_pD3DRender->GetDevice(),
-            Settings_Instance()->m_renderWidth,
-            Settings_Instance()->m_renderHeight,
-            Settings_Instance()->m_enableHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT
-                                             : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
-        );
-
-        struct ColorCorrection {
-            float renderWidth;
-            float renderHeight;
-            float brightness;
-            float contrast;
-            float saturation;
-            float gamma;
-            float sharpening;
-            float _align;
-        };
-        ColorCorrection colorCorrectionStruct = {
-            (float)Settings_Instance()->m_renderWidth, (float)Settings_Instance()->m_renderHeight,
-            Settings_Instance()->m_brightness,         Settings_Instance()->m_contrast + 1.f,
-            Settings_Instance()->m_saturation + 1.f,   Settings_Instance()->m_gamma,
-            Settings_Instance()->m_sharpening
-        };
-        ComPtr<ID3D11Buffer> colorCorrectionBuffer
-            = CreateBuffer(m_pD3DRender->GetDevice(), colorCorrectionStruct);
-
-        m_colorCorrectionPipeline = std::make_unique<RenderPipeline>(m_pD3DRender->GetDevice());
-        m_colorCorrectionPipeline->Initialize(
-            { m_pStagingTexture.Get() },
-            quadVertexShader.Get(),
-            colorCorrectionShaderCSO,
-            colorCorrectedTexture.Get(),
-            colorCorrectionBuffer.Get()
-        );
-
-        m_pStagingTexture = colorCorrectedTexture;
-    }
-
     enableFFE = Settings_Instance()->m_enableFoveatedEncoding;
     if (enableFFE) {
         m_ffr = std::make_unique<FFR>(m_pD3DRender->GetDevice());
@@ -864,10 +819,6 @@ bool FrameRender::RenderFrame(
     // Restore full viewport/scissor rect for the rest
     m_pD3DRender->GetContext()->RSSetViewports(1, &m_viewport);
     m_pD3DRender->GetContext()->RSSetScissorRects(1, &m_scissor);
-
-    if (enableColorCorrection) {
-        m_colorCorrectionPipeline->Render();
-    }
 
     if (enableFFE) {
         m_ffr->Render(targetTimestampNs);

@@ -80,20 +80,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
     let foveated_encoding = negotiated.and_then(|n| n.foveated_encoding);
     let foveation_params = foveated_encoding.unwrap_or_default();
 
-    let (enable_color_correction, brightness, contrast, saturation, gamma, sharpening) =
-        if let Switch::Enabled(config) = &video.color_correction {
-            (
-                true,
-                config.brightness,
-                config.contrast,
-                config.saturation,
-                config.gamma,
-                config.sharpening,
-            )
-        } else {
-            (false, 0.0, 0.0, 0.0, 0.0, 0.0)
-        };
-
     let (render_width, render_height, target_width, target_height, refresh_rate) =
         if let Some(n) = negotiated {
             (
@@ -143,12 +129,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
             centerShifts: foveation_params.center_shifts,
             edgeRatio: foveation_params.edge_ratio,
         },
-        m_enableColorCorrection: enable_color_correction,
-        m_brightness: brightness,
-        m_contrast: contrast,
-        m_saturation: saturation,
-        m_gamma: gamma,
-        m_sharpening: sharpening,
         m_codec: codec,
         m_h264Profile: h264_profile,
         m_use10bitEncoder: use_10bit_encoder,

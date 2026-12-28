@@ -100,12 +100,6 @@ struct Settings {
     bool m_enableFoveatedEncoding;
     FfiFoveatedEncodingParams m_foveatedEncoding;
 
-    bool m_enableColorCorrection;
-    float m_brightness;
-    float m_contrast;
-    float m_saturation;
-    float m_gamma;
-    float m_sharpening;
 
     int m_codec;
     int m_h264Profile;
@@ -166,15 +160,11 @@ extern "C" const unsigned char* QUAD_SHADER_CSO_PTR;
 extern "C" unsigned int QUAD_SHADER_CSO_LEN;
 extern "C" const unsigned char* COMPRESS_AXIS_ALIGNED_CSO_PTR;
 extern "C" unsigned int COMPRESS_AXIS_ALIGNED_CSO_LEN;
-extern "C" const unsigned char* COLOR_CORRECTION_CSO_PTR;
-extern "C" unsigned int COLOR_CORRECTION_CSO_LEN;
 extern "C" const unsigned char* RGBTOYUV420_CSO_PTR;
 extern "C" unsigned int RGBTOYUV420_CSO_LEN;
 
 extern "C" const unsigned char* QUAD_SHADER_COMP_SPV_PTR;
 extern "C" unsigned int QUAD_SHADER_COMP_SPV_LEN;
-extern "C" const unsigned char* COLOR_SHADER_COMP_SPV_PTR;
-extern "C" unsigned int COLOR_SHADER_COMP_SPV_LEN;
 extern "C" const unsigned char* FFR_SHADER_COMP_SPV_PTR;
 extern "C" unsigned int FFR_SHADER_COMP_SPV_LEN;
 extern "C" const unsigned char* RGBTOYUV420_SHADER_COMP_SPV_PTR;

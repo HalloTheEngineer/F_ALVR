@@ -15,16 +15,6 @@ public:
     void Render(uint32_t index, uint64_t waitValue, uint64_t targetTimestampNs);
 
 private:
-    struct ColorCorrection {
-        float renderWidth;
-        float renderHeight;
-        float brightness;
-        float contrast;
-        float saturation;
-        float gamma;
-        float sharpening;
-    };
-
     struct FoveationVars {
         float eyeWidthRatio;
         float eyeHeightRatio;
@@ -41,14 +31,12 @@ private:
         float rightY;
     };
 
-    void setupColorCorrection();
     void setupFoveatedRendering();
     void setupCustomShaders(const std::string& stage);
 
     uint32_t m_width;
     uint32_t m_height;
     ExternalHandle m_handle = ExternalHandle::None;
-    ColorCorrection m_colorCorrectionConstants;
     FoveationVars m_foveatedRenderingConstants;
     FoveationCenterShifts m_foveationCenterShifts;
     std::vector<RenderPipeline*> m_pipelines;

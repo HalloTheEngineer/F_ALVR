@@ -43,10 +43,6 @@ FrameRender::FrameRender(alvr::VkContext& ctx, init_packet& init, int fds[])
 
     setupCustomShaders("pre");
 
-    if (Settings_Instance()->m_enableColorCorrection) {
-        setupColorCorrection();
-    }
-
     if (Settings_Instance()->m_enableFoveatedEncoding) {
         setupFoveatedRendering();
     }
@@ -93,31 +89,6 @@ void FrameRender::Render(uint32_t index, uint64_t waitValue, uint64_t targetTime
     }
 
     Renderer::Render(index, waitValue);
-}
-
-void FrameRender::setupColorCorrection() {
-    std::vector<VkSpecializationMapEntry> entries;
-
-#define ENTRY(x, v)                                                                                \
-    m_colorCorrectionConstants.x = v;                                                              \
-    entries.push_back(                                                                             \
-        { (uint32_t)entries.size(), offsetof(ColorCorrection, x), sizeof(ColorCorrection::x) }     \
-    );
-
-    ENTRY(renderWidth, m_width);
-    ENTRY(renderHeight, m_height);
-    ENTRY(brightness, Settings_Instance()->m_brightness);
-    ENTRY(contrast, Settings_Instance()->m_contrast + 1.f);
-    ENTRY(saturation, Settings_Instance()->m_saturation + 1.f);
-    ENTRY(gamma, Settings_Instance()->m_gamma);
-    ENTRY(sharpening, Settings_Instance()->m_sharpening);
-#undef ENTRY
-
-    RenderPipeline* pipeline = new RenderPipeline(this);
-    pipeline->SetShader(COLOR_SHADER_COMP_SPV_PTR, COLOR_SHADER_COMP_SPV_LEN);
-    pipeline->SetConstants(&m_colorCorrectionConstants, std::move(entries));
-    m_pipelines.push_back(pipeline);
-    AddPipeline(pipeline);
 }
 
 void FrameRender::setupFoveatedRendering() {
