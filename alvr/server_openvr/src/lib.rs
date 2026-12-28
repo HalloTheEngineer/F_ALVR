@@ -224,11 +224,9 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                     SetLocalViewParams(ffi_params.as_ptr());
                 },
                 ServerCoreEvent::Tracking { poll_timestamp } => {
-                    let headset_config = &alvr_server_core::settings().headset;
+                    let controllers_config = alvr_server_core::controllers_motion_config();
 
-                    let controllers_config = headset_config.controllers.clone().into_option();
-
-                    let tracked = controllers_config.as_ref().is_some_and(|c| c.tracked);
+                    let tracked = controllers_config.tracked;
 
                     if let Some(context) = &*SERVER_CORE_CONTEXT.read() {
                         let target_timestamp =
@@ -254,41 +252,38 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                             FfiDeviceMotion::default()
                         };
 
-                        let (ffi_left_controller_motion, ffi_right_controller_motion) =
-                            if tracked && let Some(config) = &controllers_config {
-                                let ffi_left_controller_motion = context
-                                    .get_extrapolated_device_motion(
-                                        *HAND_LEFT_ID,
-                                        poll_timestamp,
-                                        target_controller_timestamp,
-                                    )
-                                    .map(|motion| {
-                                        let motion = tracking::offset_controller_motion(
-                                            config,
-                                            *HAND_LEFT_ID,
-                                            motion,
-                                        );
-                                        tracking::to_ffi_motion(*HAND_LEFT_ID, motion)
-                                    });
-                                let ffi_right_controller_motion = context
-                                    .get_extrapolated_device_motion(
-                                        *HAND_RIGHT_ID,
-                                        poll_timestamp,
-                                        target_controller_timestamp,
-                                    )
-                                    .map(|motion| {
-                                        let motion = tracking::offset_controller_motion(
-                                            config,
-                                            *HAND_RIGHT_ID,
-                                            motion,
-                                        );
-                                        tracking::to_ffi_motion(*HAND_RIGHT_ID, motion)
-                                    });
+                        let (ffi_left_controller_motion, ffi_right_controller_motion) = if tracked {
+                            let ffi_left_controller_motion = context
+                                .get_extrapolated_device_motion(
+                                    *HAND_LEFT_ID,
+                                    poll_timestamp,
+                                    target_controller_timestamp,
+                                )
+                                .map(|motion| {
+                                    let motion = tracking::offset_controller_motion(
+                                        controllers_config.left_offset,
+                                        motion,
+                                    );
+                                    tracking::to_ffi_motion(*HAND_LEFT_ID, motion)
+                                });
+                            let ffi_right_controller_motion = context
+                                .get_extrapolated_device_motion(
+                                    *HAND_RIGHT_ID,
+                                    poll_timestamp,
+                                    target_controller_timestamp,
+                                )
+                                .map(|motion| {
+                                    let motion = tracking::offset_controller_motion(
+                                        controllers_config.right_offset,
+                                        motion,
+                                    );
+                                    tracking::to_ffi_motion(*HAND_RIGHT_ID, motion)
+                                });
 
-                                (ffi_left_controller_motion, ffi_right_controller_motion)
-                            } else {
-                                (None, None)
-                            };
+                            (ffi_left_controller_motion, ffi_right_controller_motion)
+                        } else {
+                            (None, None)
+                        };
 
                         let ffi_left_hand_data = FfiHandData {
                             controllerMotion: if let Some(motion) = &ffi_left_controller_motion {

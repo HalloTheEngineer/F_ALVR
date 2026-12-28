@@ -568,6 +568,10 @@ fn stream_input_loop(
             device_motions.push((*HAND_RIGHT_ID, motion));
         }
 
+        // Read the buttons while the interaction lock is still held, so that a poll only takes the
+        // lock once. This loop runs several times per frame.
+        let button_entries = interaction::update_buttons(&xr_session, &int_ctx.button_actions);
+
         drop(int_ctx_lock);
 
         // Even though the server is already adding the motion-to-photon latency, here we use
@@ -580,8 +584,6 @@ fn stream_input_loop(
             device_motions,
         });
 
-        let button_entries =
-            interaction::update_buttons(&xr_session, &interaction_ctx.read().button_actions);
         if !button_entries.is_empty() {
             core_ctx.send_buttons(button_entries);
         }

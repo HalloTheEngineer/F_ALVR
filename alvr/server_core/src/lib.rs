@@ -16,7 +16,7 @@ pub use logging_backend::init_logging;
 use crate::connection::VideoPacket;
 use alvr_common::{
     AlvrFoveatedEncodingParams, ConnectionState, DEVICE_ID_TO_PATH, DeviceMotion, LifecycleState,
-    ViewParams, dbg_server_core, error,
+    Pose, ViewParams, dbg_server_core, error,
     glam::{UVec2, Vec2},
     parking_lot::{Mutex, RwLock},
     settings_schema::Switch,
@@ -165,6 +165,56 @@ pub fn notify_restart_driver() {
 
 pub fn settings() -> Settings {
     SESSION_MANAGER.read().settings().clone()
+}
+
+/// The controller settings a tracking update needs, copied out of the session so that the
+/// per-frame path does not have to clone the whole settings tree.
+#[derive(Clone, Copy)]
+pub struct ControllersMotionConfig {
+    pub tracked: bool,
+    pub left_offset: Pose,
+    pub right_offset: Pose,
+}
+
+pub fn controllers_motion_config() -> ControllersMotionConfig {
+    use alvr_common::glam::{EulerRot, Quat, Vec3};
+    use std::f32::consts::PI;
+
+    const DEG_TO_RAD: f32 = PI / 180.0;
+
+    let session_manager = SESSION_MANAGER.read();
+    let Some(config) = session_manager.settings().headset.controllers.as_option() else {
+        return ControllersMotionConfig {
+            tracked: false,
+            left_offset: Pose::IDENTITY,
+            right_offset: Pose::IDENTITY,
+        };
+    };
+
+    let t = config.left_controller_position_offset;
+    let r = config.left_controller_rotation_offset;
+
+    ControllersMotionConfig {
+        tracked: config.tracked,
+        left_offset: Pose {
+            orientation: Quat::from_euler(
+                EulerRot::XYZ,
+                r[0] * DEG_TO_RAD,
+                r[1] * DEG_TO_RAD,
+                r[2] * DEG_TO_RAD,
+            ),
+            position: Vec3::new(t[0], t[1], t[2]),
+        },
+        right_offset: Pose {
+            orientation: Quat::from_euler(
+                EulerRot::XYZ,
+                r[0] * DEG_TO_RAD,
+                -r[1] * DEG_TO_RAD,
+                -r[2] * DEG_TO_RAD,
+            ),
+            position: Vec3::new(-t[0], t[1], t[2]),
+        },
+    }
 }
 
 pub fn steamvr_hmd_init_config() -> SteamvrHmdInitConfig {
