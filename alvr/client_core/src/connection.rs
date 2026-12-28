@@ -16,7 +16,7 @@ use alvr_common::{
 use alvr_packets::{
     AUDIO, CONTROL, ClientConnectionResult, ClientControlPacket, ClientStatistics,
     ConnectionAcceptedInfo, HAPTICS, Haptics, STATISTICS, ServerControlPacket, StreamConfigPacket,
-    TRACKING, TrackingData, VIDEO, VideoPacketHeader, VideoStreamingCapabilities,
+    TrackingData, VIDEO, VideoPacketHeader, VideoStreamingCapabilities,
     VideoStreamingCapabilitiesExt,
 };
 use alvr_session::{SocketTransport, settings_schema::Switch};

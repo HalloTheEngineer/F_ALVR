@@ -813,6 +813,8 @@ fn connection_pipeline(
         if let Switch::Enabled(game_audio_config) = &initial_settings.audio.game_audio {
             let game_audio_device =
                 alvr_audio::new_output(game_audio_config.device.as_ref()).to_con()?;
+
+            alvr_audio::input_sample_rate(&game_audio_device).to_con()?
         } else {
             0
         };
@@ -1457,7 +1459,6 @@ fn connection_pipeline(
     video_send_thread.join().ok();
     #[cfg(not(target_os = "linux"))]
     game_audio_thread.join().ok();
-    #[cfg(not(target_os = "linux"))]
     #[cfg(target_os = "linux")]
     audio_thread.join().ok();
     tracking_receive_thread.join().ok();

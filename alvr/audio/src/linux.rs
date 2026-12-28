@@ -1,16 +1,11 @@
-use alvr_common::{ConnectionError, anyhow::Result, debug, error, parking_lot::Mutex};
-use alvr_session::AudioBufferingConfig;
-use alvr_sockets::{StreamReceiver, StreamSender};
+use alvr_common::{anyhow::Result, debug, error};
+use alvr_sockets::StreamSender;
 
 use std::os::unix::fs::FileTypeExt;
 use std::{
-    collections::VecDeque,
     fs, io,
     path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
     thread::{self, sleep},
     time::Duration,
 };
@@ -27,7 +22,7 @@ use pipewire::{
         pod::{self, Pod, Value, serialize::PodSerializer},
         utils::Direction,
     },
-    stream::{StreamFlags, StreamListener, StreamRc, StreamState},
+    stream::{StreamFlags, StreamListener, StreamRc},
 };
 
 pub fn try_load_pipewire() -> Result<()> {
@@ -214,44 +209,4 @@ fn create_speaker_stream(
     )?;
 
     Ok((stream, listener))
-}
-
-fn fill_pw_buf(
-    sample_queue: Arc<Mutex<VecDeque<f32>>>,
-    chan_size: usize,
-    chan_count: usize,
-    stream: &pipewire::stream::Stream,
-) {
-    if let Some(mut pw_buf) = stream.dequeue_buffer() {
-        let requested = pw_buf.requested() as usize;
-
-        if let Some(pw_data) = pw_buf.datas_mut().first_mut()
-            && let Some(slice) = pw_data.data()
-            && let Some(mut samples) = sample_queue.try_lock()
-        {
-            // TODO: Would it be more correct to try to split it up over multiple datas?
-            // Or is the requested size already right for the first data chunk?
-
-            let mut it = slice
-                .chunks_exact_mut(chan_size)
-                .take(requested * chan_count);
-            let pw_sample_count = it.len();
-
-            let (front, back) = samples.as_slices();
-            let copy_sample =
-                |(chunk, sample): (&mut [u8], &f32)| chunk.copy_from_slice(&sample.to_le_bytes());
-
-            // Split up so the compiler actually optimizes this properly
-            it.by_ref().zip(front).for_each(copy_sample);
-            it.zip(back).for_each(copy_sample);
-
-            let sample_count = pw_sample_count.min(samples.len());
-            drop(samples.drain(..sample_count));
-
-            let chunk = pw_data.chunk_mut();
-            *chunk.offset_mut() = 0;
-            *chunk.stride_mut() = (chan_size * chan_count) as _;
-            *chunk.size_mut() = (sample_count * chan_size) as _;
-        }
-    }
 }

@@ -8,7 +8,6 @@ pub use vmc::*;
 
 use crate::{
     ConnectionContext, SESSION_MANAGER, ServerCoreEvent, connection::STREAMING_RECV_TIMEOUT,
-    input_mapping::ButtonMappingManager,
 };
 use alvr_common::{
     ConnectionError, DEVICE_ID_TO_PATH, DeviceMotion, Pose, ViewParams,

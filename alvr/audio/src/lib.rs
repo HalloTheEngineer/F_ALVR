@@ -64,6 +64,222 @@ pub fn new_output(config: Option<&CustomAudioDeviceConfig>) -> Result<Device> {
     Ok(device)
 }
 
+pub fn input_sample_rate(dev: &Device) -> Result<u32> {
+    let config = dev
+        .default_input_config()
+        // On Windows, loopback devices are not recognized as input devices. Use output config.
+        .or_else(|_| dev.default_output_config())?;
+
+    Ok(config.sample_rate().0)
+}
+
+pub enum AudioRecordState {
+    Recording,
+    ShouldStop,
+    Err(Option<anyhow::Error>),
+}
+
+pub enum AudioChannel {
+    FrontLeft,
+    FrontRight,
+    Center,
+    SurroundLeft,
+    SurroundRight,
+    BackLeft,
+    BackRight,
+    Top,
+    HighFrontLeft,
+    HighFrontRight,
+    HighFrontCenter,
+    HighBackLeft,
+    HighBackRight,
+    LowFrequency,
+}
+
+fn downmix_channels(channels: &[AudioChannel], data: &[u8], out_channels: u16) -> Vec<u8> {
+    let mut left = 0.0;
+    let mut right = 0.0;
+
+    for i in 0..channels.len() {
+        let [l, r] = match &channels[i] {
+            AudioChannel::FrontLeft => [1.0, 0.0],
+            AudioChannel::FrontRight => [0.0, 1.0],
+            AudioChannel::Center => [0.707, 0.707],
+            AudioChannel::SurroundLeft => [0.707, 0.0],
+            AudioChannel::SurroundRight => [0.0, 0.707],
+            AudioChannel::BackLeft => [0.707, 0.0],
+            AudioChannel::BackRight => [0.0, 0.707],
+            AudioChannel::Top => [0.577, 0.577],
+            AudioChannel::HighFrontLeft => [0.707, 0.0],
+            AudioChannel::HighFrontRight => [0.0, 0.707],
+            AudioChannel::HighFrontCenter => [0.5, 0.5],
+            AudioChannel::HighBackLeft => [0.5, 0.0],
+            AudioChannel::HighBackRight => [0.0, 0.5],
+            _ => [0.0, 0.0],
+        };
+        let val = i16::from_ne_bytes([data[i * 2], data[i * 2 + 1]]).to_sample::<f32>();
+        left += val * l;
+        right += val * r;
+    }
+
+    if out_channels == 1 {
+        let bytes = ((left + right) / 2.0).to_sample::<i16>().to_ne_bytes();
+        vec![bytes[0], bytes[1]]
+    } else {
+        let left_bytes = left.to_sample::<i16>().to_ne_bytes();
+        let right_bytes = right.to_sample::<i16>().to_ne_bytes();
+        vec![left_bytes[0], left_bytes[1], right_bytes[0], right_bytes[1]]
+    }
+}
+
+fn downmix_audio(data: Vec<u8>, in_channels: u16, out_channels: u16) -> Vec<u8> {
+    if in_channels == out_channels {
+        data
+    } else if in_channels == 1 && out_channels == 2 {
+        data.as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|&sample| [sample, sample])
+            .flatten()
+            .collect()
+    } else {
+        let channels = match in_channels {
+            2 => vec![AudioChannel::FrontLeft, AudioChannel::FrontRight],
+            3 => vec![
+                AudioChannel::FrontLeft,
+                AudioChannel::FrontRight,
+                AudioChannel::LowFrequency,
+            ],
+            4 => vec![
+                AudioChannel::FrontLeft,
+                AudioChannel::FrontRight,
+                AudioChannel::BackLeft,
+                AudioChannel::BackRight,
+            ],
+            6 => vec![
+                AudioChannel::FrontLeft,
+                AudioChannel::FrontRight,
+                AudioChannel::Center,
+                AudioChannel::LowFrequency,
+                AudioChannel::SurroundLeft, // Sometimes actually BackLeft, has same level so it's okay
+                AudioChannel::SurroundRight, // Sometimes actually BackRight, has same level so it's okay
+            ],
+            8 => vec![
+                AudioChannel::FrontLeft,
+                AudioChannel::FrontRight,
+                AudioChannel::Center,
+                AudioChannel::LowFrequency,
+                AudioChannel::BackLeft,
+                AudioChannel::BackRight,
+                AudioChannel::SurroundLeft,
+                AudioChannel::SurroundRight,
+            ],
+            _ => unreachable!("Invalid input channel count"),
+        };
+
+        data.chunks_exact(in_channels as usize * 2)
+            .flat_map(|c| downmix_channels(&channels, c, out_channels))
+            .collect()
+    }
+}
+
+#[allow(unused_variables)]
+pub fn record_audio_blocking(
+    is_running: Arc<dyn Fn() -> bool + Send + Sync>,
+    mut sender: StreamSender<()>,
+    device: &Device,
+    channels_count: u16,
+    mute: bool,
+) -> Result<()> {
+    let config = device
+        .default_input_config()
+        // On Windows, loopback devices are not recognized as input devices. Use output config.
+        .or_else(|_| device.default_output_config())?;
+
+    if config.channels() > 8 {
+        bail!(
+            "Audio devices with more than 8 channels are not supported. {}",
+            "Please turn off surround audio."
+        );
+    } else if config.channels() == 5 || config.channels() == 7 {
+        bail!(
+            "Audio devices with {} channels are not supported.",
+            config.channels()
+        );
+    }
+
+    let stream_config = StreamConfig {
+        channels: config.channels(),
+        sample_rate: config.sample_rate(),
+        buffer_size: BufferSize::Default,
+    };
+
+    let state = Arc::new(Mutex::new(AudioRecordState::Recording));
+
+    let stream = device.build_input_stream_raw(
+        &stream_config,
+        config.sample_format(),
+        {
+            let state = Arc::clone(&state);
+            let is_running = Arc::clone(&is_running);
+            move |data, _| {
+                let data = if config.sample_format() == SampleFormat::F32 {
+                    data.bytes()
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .flat_map(|&bytes| {
+                            f32::from_ne_bytes(bytes).to_sample::<i16>().to_ne_bytes()
+                        })
+                        .collect()
+                } else {
+                    data.bytes().to_vec()
+                };
+
+                let data = downmix_audio(data, config.channels(), channels_count);
+
+                if is_running() {
+                    sender.send_header_with_payload(&(), &data).ok();
+                } else {
+                    *state.lock() = AudioRecordState::ShouldStop;
+                }
+            }
+        },
+        {
+            let state = Arc::clone(&state);
+            move |e| *state.lock() = AudioRecordState::Err(Some(e.into()))
+        },
+        None,
+    )?;
+
+    #[cfg(windows)]
+    if mute && device.supports_output() {
+        crate::windows::set_mute_windows_device(device, true).ok();
+    }
+
+    let mut res = stream.play().to_any();
+
+    if res.is_ok() {
+        while matches!(*state.lock(), AudioRecordState::Recording) && is_running() {
+            thread::sleep(Duration::from_millis(500))
+        }
+
+        if let AudioRecordState::Err(e) = &mut *state.lock() {
+            res = Err(e.take().unwrap());
+        }
+    }
+
+    #[cfg(windows)]
+    if mute && device.supports_output() {
+        set_mute_windows_device(device, false).ok();
+    }
+
+    res
+}
+
+// Audio callback. This is designed to be as less complex as possible. Still, when needed, this
+// callback can render a fade-out autonomously.
+#[inline]
 pub fn get_next_frame_batch(
     sample_buffer: &mut VecDeque<f32>,
     channels_count: usize,
