@@ -33,13 +33,19 @@ build_targets = ["aarch64-linux-android"]
 runtime_libs = "../../deps/android_openxr"
 resources = "resources"
 
+# Committed debug signing key, so that every build (local and CI) can be installed over the
+# previous one without uninstalling. Not a secret: it only signs development builds.
 [package.metadata.android.signing.release]
-path = "../../build/alvr_client_android/debug.keystore"
+path = "debug.keystore"
 keystore_password = "alvrclient"
+key_alias = "androiddebugkey"
+key_password = "alvrclient"
 
 [package.metadata.android.signing.distribution]
-path = "../../build/alvr_client_android/debug.keystore"
+path = "debug.keystore"
 keystore_password = "alvrclient"
+key_alias = "androiddebugkey"
+key_password = "alvrclient"
 
 [package.metadata.android.sdk]
 min_sdk_version = 28
