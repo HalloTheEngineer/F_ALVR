@@ -6,7 +6,6 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
-alvr_common.workspace = true
 alvr_filesystem.workspace = true
 
 [build-dependencies]

@@ -193,12 +193,10 @@ pub fn entry_point() {
     selected_exts.ext_performance_settings = true;
     selected_exts.ext_user_presence = true;
     selected_exts.fb_color_space = true;
-    selected_exts.fb_composition_layer_settings = true;
     selected_exts.fb_display_refresh_rate = true;
     selected_exts.fb_foveation = true;
     selected_exts.fb_foveation_configuration = true;
     selected_exts.fb_swapchain_update_state = true;
-    selected_exts.htc_vive_focus3_controller_interaction = true;
     #[cfg(target_os = "android")]
     {
         selected_exts.khr_android_create_instance = true;

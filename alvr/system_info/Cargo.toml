@@ -14,6 +14,4 @@ settings-schema = { git = "https://github.com/alvr-org/settings-schema-rs", rev 
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22"
-ndk = { version = "0.9", features = ["api-level-28", "media"] }
 ndk-context = "0.1"
-ndk-sys = "0.6"
