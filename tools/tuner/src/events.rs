@@ -127,13 +127,14 @@ impl Timeline {
         }
     }
 
+    /// Settings in effect at an instant. Returns None if the timeline starts after it, so a song
+    /// that began before the tuner did is never attributed to the wrong settings.
     pub fn at(&self, instant: DateTime<Local>) -> Option<&Value> {
         self.entries
             .iter()
             .rev()
             .find(|(at, _)| *at <= instant)
             .map(|(_, settings)| settings)
-            .or_else(|| self.entries.first().map(|(_, settings)| settings))
     }
 }
 
