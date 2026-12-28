@@ -141,6 +141,10 @@ impl ClientCoreContext {
         }
     }
 
+    pub fn set_max_prediction(&self, max_prediction_ms: u64) {
+        *self.connection_context.max_prediction.write() = Duration::from_millis(max_prediction_ms);
+    }
+
     pub fn resume(&self) {
         dbg_client_core!("resume");
 

@@ -18,9 +18,9 @@ use alvr_common::{
     inputs as inp,
 };
 use alvr_events::{EventType, TrackingEvent};
-use alvr_packets::TrackingData;
+use alvr_packets::{Haptics, TrackingData};
 use alvr_session::{
-    BodyTrackingConfig, HeadsetConfig, RecenteringMode, Settings, VMCConfig,
+    BodyTrackingConfig, HeadsetConfig, PredictionMode, RecenteringMode, Settings, VMCConfig,
     settings_schema::Switch,
 };
 use alvr_sockets::StreamReceiver;
@@ -28,7 +28,7 @@ use std::{
     cmp::Ordering,
     collections::{HashMap, VecDeque},
     f32::consts::PI,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const DEG_TO_RAD: f32 = PI / 180.0;
@@ -191,39 +191,85 @@ impl TrackingManager {
 
     // If the exact sample_timestamp is not found, use the closest one if it's not older. This makes
     // sure that we return None if there is no newer sample and always return Some otherwise.
+    // When sample_interpolation is enabled and an older sample also exists, the motion is
+    // interpolated between the two.
     pub fn get_device_motion(
         &self,
         device_id: u64,
         sample_timestamp: Duration,
+        sample_interpolation: bool,
     ) -> Option<DeviceMotion> {
-        self.device_motions_history
-            .get(&device_id)
-            .and_then(|motions| {
-                // Get first element to initialize a valid motion reference
-                if let Some((_, motion)) = motions.front() {
-                    let mut best_timestamp_diff = Duration::MAX;
-                    let mut best_motion_ref = motion;
+        let motions = self.device_motions_history.get(&device_id)?;
 
-                    // Note: we are iterating from most recent to oldest
-                    for (ts, m) in motions {
-                        match ts.cmp(&sample_timestamp) {
-                            Ordering::Equal => return Some(*m),
-                            Ordering::Greater => {
-                                let diff = ts.saturating_sub(sample_timestamp);
-                                if diff < best_timestamp_diff {
-                                    best_timestamp_diff = diff;
-                                    best_motion_ref = m;
-                                }
-                            }
-                            Ordering::Less => continue,
-                        }
-                    }
+        // Note: we are iterating from most recent to oldest
+        let mut closest_newer: Option<(&Duration, &DeviceMotion)> = None;
+        let mut closest_older: Option<(&Duration, &DeviceMotion)> = None;
 
-                    (best_timestamp_diff != Duration::MAX).then_some(*best_motion_ref)
-                } else {
-                    None
+        for (ts, motion) in motions {
+            if closest_newer.is_none() {
+                match ts.cmp(&sample_timestamp) {
+                    Ordering::Equal => return Some(*motion),
+                    Ordering::Greater => closest_newer = Some((ts, motion)),
+                    // No newer sample exists: cannot return anything
+                    Ordering::Less => return None,
                 }
-            })
+            } else {
+                closest_older = Some((ts, motion));
+                break;
+            }
+        }
+
+        let (newer_ts, newer_motion) = closest_newer?;
+        if sample_interpolation && let Some((older_ts, older_motion)) = closest_older {
+            return Some(interpolate_motion(
+                older_motion,
+                newer_motion,
+                *older_ts,
+                *newer_ts,
+                sample_timestamp,
+            ));
+        }
+
+        Some(*newer_motion)
+    }
+
+    // Predicts the motion of device_id from sample_timestamp to target_timestamp, using the
+    // prediction mode in prediction_mode. The Quadratic mode takes the angular and linear
+    // acceleration into account, estimated from the two closest samples.
+    pub fn get_extrapolated_device_motion(
+        &self,
+        device_id: u64,
+        sample_timestamp: Duration,
+        target_timestamp: Duration,
+        prediction_mode: PredictionMode,
+        sample_interpolation: bool,
+    ) -> Option<DeviceMotion> {
+        let motion = self.get_device_motion(device_id, sample_timestamp, sample_interpolation)?;
+
+        match prediction_mode {
+            PredictionMode::Linear => Some(motion.predict(sample_timestamp, target_timestamp)),
+            PredictionMode::Quadratic => {
+                let motions = self.device_motions_history.get(&device_id)?;
+
+                let Some((reference_timestamp, reference_motion)) =
+                    find_acceleration_reference(motions, sample_timestamp)
+                else {
+                    return Some(motion.predict(sample_timestamp, target_timestamp));
+                };
+
+                let reference_dt_s = sample_timestamp
+                    .saturating_sub(reference_timestamp)
+                    .as_secs_f32();
+                let delta_time_s = target_timestamp
+                    .saturating_sub(sample_timestamp)
+                    .as_secs_f32();
+
+                Some(
+                    quadratic_predict(&motion, &reference_motion, reference_dt_s, delta_time_s)
+                        .unwrap_or_else(|| motion.predict(sample_timestamp, target_timestamp)),
+                )
+            }
+        }
     }
 
     pub fn report_hand_skeleton(
@@ -278,6 +324,110 @@ impl TrackingManager {
     }
 }
 
+fn interpolate_motion(
+    older_motion: &DeviceMotion,
+    newer_motion: &DeviceMotion,
+    older_timestamp: Duration,
+    newer_timestamp: Duration,
+    timestamp: Duration,
+) -> DeviceMotion {
+    let total_s = newer_timestamp
+        .saturating_sub(older_timestamp)
+        .as_secs_f32();
+    if total_s <= 0.0 {
+        return *newer_motion;
+    }
+
+    let alpha = (timestamp.saturating_sub(older_timestamp).as_secs_f32() / total_s).clamp(0.0, 1.0);
+
+    DeviceMotion {
+        pose: Pose {
+            position: older_motion
+                .pose
+                .position
+                .lerp(newer_motion.pose.position, alpha),
+            orientation: older_motion
+                .pose
+                .orientation
+                .slerp(newer_motion.pose.orientation, alpha),
+        },
+        linear_velocity: older_motion
+            .linear_velocity
+            .lerp(newer_motion.linear_velocity, alpha),
+        angular_velocity: older_motion
+            .angular_velocity
+            .lerp(newer_motion.angular_velocity, alpha),
+    }
+}
+
+// Acceleration for the quadratic predictor is estimated over a window long enough that velocity
+// noise does not dominate the estimate.
+const ACCEL_WINDOW: Duration = Duration::from_millis(20);
+const MIN_ACCEL_BASELINE: Duration = Duration::from_millis(4);
+const MAX_ANGULAR_ACCEL: f32 = 200.0; // rad/s²
+const MAX_LINEAR_ACCEL: f32 = 200.0; // m/s²
+
+// Picks the sample closest to (but not newer than) sample_timestamp - ACCEL_WINDOW. The history
+// is ordered from most recent to oldest. Without enough history, falls back to the oldest sample.
+fn find_acceleration_reference(
+    motions: &VecDeque<(Duration, DeviceMotion)>,
+    sample_timestamp: Duration,
+) -> Option<(Duration, DeviceMotion)> {
+    let cutoff = sample_timestamp.saturating_sub(ACCEL_WINDOW);
+
+    if let Some((timestamp, motion)) = motions.iter().find(|(timestamp, _)| *timestamp <= cutoff) {
+        return Some((*timestamp, *motion));
+    }
+
+    motions
+        .back()
+        .filter(|(timestamp, _)| *timestamp < sample_timestamp)
+        .map(|(timestamp, motion)| (*timestamp, *motion))
+}
+
+// Extrapolates the motion from sample_timestamp to target_timestamp, adding the quadratic term
+// 0.5 * acceleration * dt^2 estimated against reference_motion. Returns None when the reference
+// baseline is too short to give a meaningful acceleration.
+fn quadratic_predict(
+    motion: &DeviceMotion,
+    reference_motion: &DeviceMotion,
+    reference_dt_s: f32,
+    delta_time_s: f32,
+) -> Option<DeviceMotion> {
+    if reference_dt_s < MIN_ACCEL_BASELINE.as_secs_f32() || delta_time_s <= 0.0 {
+        return None;
+    }
+
+    let angular_accel =
+        ((motion.angular_velocity - reference_motion.angular_velocity) / reference_dt_s).clamp(
+            Vec3::splat(-MAX_ANGULAR_ACCEL),
+            Vec3::splat(MAX_ANGULAR_ACCEL),
+        );
+    let linear_accel =
+        ((motion.linear_velocity - reference_motion.linear_velocity) / reference_dt_s).clamp(
+            Vec3::splat(-MAX_LINEAR_ACCEL),
+            Vec3::splat(MAX_LINEAR_ACCEL),
+        );
+
+    let half_delta_squared = 0.5 * delta_time_s * delta_time_s;
+    let delta_orientation = Quat::from_scaled_axis(
+        motion.angular_velocity * delta_time_s + angular_accel * half_delta_squared,
+    );
+
+    Some(DeviceMotion {
+        pose: Pose {
+            orientation: delta_orientation * motion.pose.orientation,
+            position: motion.pose.position
+                + motion.linear_velocity * delta_time_s
+                + linear_accel * half_delta_squared,
+        },
+        // Keep the measured velocities: SteamVR extrapolates the submitted pose using them, so
+        // adding the acceleration term here would count it twice.
+        linear_velocity: motion.linear_velocity,
+        angular_velocity: motion.angular_velocity,
+    })
+}
+
 pub fn tracking_loop(
     ctx: &ConnectionContext,
     initial_settings: Settings,
@@ -321,6 +471,8 @@ pub fn tracking_loop(
         .vmc
         .into_option()
         .and_then(|config| VMCSink::new(config).ok());
+
+    let mut last_resistance_haptic_instant: [Option<Instant>; 2] = [None, None];
 
     while is_streaming() {
         let data = match tracking_receiver.recv(STREAMING_RECV_TIMEOUT) {
@@ -393,6 +545,62 @@ pub fn tracking_loop(
                 tracking_manager_lock.report_hand_skeleton(HandType::Right, timestamp, skeleton);
             }
 
+            // Saber resistance: haptic cue that grows with the deviation of the controller up
+            // axis from vertical. Silenced while swinging fast, so it only acts as a positioning
+            // cue between swings.
+            if let Some(controllers) = &controllers_config
+                && let Switch::Enabled(resistance) = &controllers.saber_resistance
+            {
+                const PULSE_INTERVAL: Duration = Duration::from_millis(50);
+                const MAX_DEVIATION: f32 = 60.0;
+                const PULSE_FREQUENCY: f32 = 90.0;
+                const MAX_AMPLITUDE: f32 = 0.5;
+                let now = Instant::now();
+
+                for (hand_idx, device_id) in
+                    [(0usize, *inp::HAND_LEFT_ID), (1usize, *inp::HAND_RIGHT_ID)]
+                {
+                    if last_resistance_haptic_instant[hand_idx].is_some_and(|instant| {
+                        now.saturating_duration_since(instant) < PULSE_INTERVAL
+                    }) {
+                        continue;
+                    }
+
+                    let Some(motion) =
+                        tracking_manager_lock.get_device_motion(device_id, timestamp, false)
+                    else {
+                        continue;
+                    };
+
+                    let angular_velocity_deg_s = motion.angular_velocity.length() / DEG_TO_RAD;
+                    if angular_velocity_deg_s >= resistance.velocity_gate_deg_s {
+                        continue;
+                    }
+
+                    let up_axis = motion.pose.orientation * Vec3::Y;
+                    let deviation_deg = up_axis.angle_between(Vec3::Y).to_degrees();
+                    if deviation_deg <= resistance.deadzone_deg {
+                        continue;
+                    }
+
+                    let ramp =
+                        ((deviation_deg - resistance.deadzone_deg) / MAX_DEVIATION).clamp(0.0, 1.0);
+                    let amplitude = resistance.strength * ramp * MAX_AMPLITUDE;
+
+                    if let Some(sender) = &mut *ctx.haptics_sender.lock() {
+                        sender
+                            .send_header(&Haptics {
+                                device_id,
+                                duration: PULSE_INTERVAL,
+                                frequency: PULSE_FREQUENCY,
+                                amplitude,
+                            })
+                            .ok();
+                        last_resistance_haptic_instant[hand_idx] = Some(now);
+                    }
+                }
+            }
+
             tracking_manager_lock.report_combined_eye_gaze(timestamp, tracking.face.eyes_combined);
 
             if let Some(sink) = &mut face_tracking_sink {
@@ -406,7 +614,7 @@ pub fn tracking_loop(
                         Some((
                             (*DEVICE_ID_TO_PATH.get(id)?).into(),
                             tracking_manager_lock
-                                .get_device_motion(*id, timestamp)
+                                .get_device_motion(*id, timestamp, false)
                                 .unwrap(),
                         ))
                     })
@@ -492,7 +700,7 @@ pub fn tracking_loop(
                         (
                             *id,
                             tracking_manager_lock
-                                .get_device_motion(*id, timestamp)
+                                .get_device_motion(*id, timestamp, false)
                                 .unwrap(),
                         )
                     })
@@ -520,12 +728,111 @@ pub fn tracking_loop(
                     (
                         *id,
                         tracking_manager_lock
-                            .get_device_motion(*id, timestamp)
+                            .get_device_motion(*id, timestamp, false)
                             .unwrap(),
                     )
                 })
                 .collect::<Vec<_>>();
             sink.send_tracking(&device_motions);
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn motion_with_velocity(angular_velocity: Vec3, linear_velocity: Vec3) -> DeviceMotion {
+        DeviceMotion {
+            pose: Pose {
+                position: Vec3::new(1.0, 2.0, 0.5),
+                orientation: Quat::from_rotation_y(0.3),
+            },
+            linear_velocity,
+            angular_velocity,
+        }
+    }
+
+    #[test]
+    fn quadratic_matches_linear_without_acceleration() {
+        let motion = motion_with_velocity(Vec3::new(1.0, -2.0, 0.5), Vec3::new(0.1, 0.0, -0.2));
+        let quadratic = quadratic_predict(&motion, &motion, 0.02, 0.03).unwrap();
+        let linear = motion.predict(Duration::ZERO, Duration::from_secs_f32(0.03));
+
+        assert!((quadratic.pose.position - linear.pose.position).length() < 1e-6);
+        assert!(
+            (quadratic.pose.orientation.to_scaled_axis()
+                - linear.pose.orientation.to_scaled_axis())
+            .length()
+                < 1e-6
+        );
+    }
+
+    #[test]
+    fn quadratic_adds_half_a_t_squared() {
+        let motion = motion_with_velocity(Vec3::new(0.0, 4.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
+        let reference = motion_with_velocity(Vec3::ZERO, Vec3::ZERO);
+        let reference_dt = 0.02;
+        let delta = 0.1;
+
+        let result = quadratic_predict(&motion, &reference, reference_dt, delta).unwrap();
+
+        // angular accel = 4 / 0.02 = 200 rad/s² (exactly the clamp)
+        let expected_angle = 4.0 * delta + 0.5 * MAX_ANGULAR_ACCEL * delta * delta;
+        let delta_rotation = result.pose.orientation * motion.pose.orientation.inverse();
+        assert!((delta_rotation.to_scaled_axis().length() - expected_angle).abs() < 1e-4);
+
+        // linear accel = 2 / 0.02 = 100 m/s²
+        let expected_x = 1.0 + 2.0 * delta + 0.5 * 100.0 * delta * delta;
+        assert!((result.pose.position.x - expected_x).abs() < 1e-4);
+
+        // Velocities stay untouched (SteamVR extrapolates with them)
+        assert_eq!(result.linear_velocity, motion.linear_velocity);
+        assert_eq!(result.angular_velocity, motion.angular_velocity);
+    }
+
+    #[test]
+    fn quadratic_clamps_acceleration() {
+        let motion = motion_with_velocity(Vec3::new(0.0, 100.0, 0.0), Vec3::new(500.0, 0.0, 0.0));
+        let reference = motion_with_velocity(Vec3::ZERO, Vec3::ZERO);
+        let delta = 0.01;
+
+        let result = quadratic_predict(&motion, &reference, 0.02, delta).unwrap();
+
+        // Raw accel would be 5000 rad/s² and 25000 m/s², both clamped
+        let max_angle = 100.0 * delta + 0.5 * MAX_ANGULAR_ACCEL * delta * delta;
+        let delta_rotation = result.pose.orientation * motion.pose.orientation.inverse();
+        assert!(delta_rotation.to_scaled_axis().length() <= max_angle + 1e-4);
+        let max_x = 1.0 + 500.0 * delta + 0.5 * MAX_LINEAR_ACCEL * delta * delta;
+        assert!(result.pose.position.x <= max_x + 1e-4);
+    }
+
+    #[test]
+    fn short_baseline_falls_back_to_linear() {
+        let motion = motion_with_velocity(Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO);
+        assert!(quadratic_predict(&motion, &motion, 0.001, 0.03).is_none());
+        assert!(quadratic_predict(&motion, &motion, 0.02, 0.0).is_none());
+    }
+
+    #[test]
+    fn acceleration_reference_spans_window() {
+        let base = Duration::from_millis(1000);
+        let mut motions: VecDeque<(Duration, DeviceMotion)> = VecDeque::new();
+        // Newest samples are pushed to the front
+        for offset_ms in [0u64, 3, 6, 23, 26] {
+            motions.push_front((
+                base + Duration::from_millis(offset_ms),
+                motion_with_velocity(Vec3::ZERO, Vec3::ZERO),
+            ));
+        }
+
+        let sample = base + Duration::from_millis(26);
+        let (timestamp, _) = find_acceleration_reference(&motions, sample).unwrap();
+        assert_eq!(timestamp, base + Duration::from_millis(6));
+
+        // Not enough history: falls back to the oldest sample
+        motions.truncate(2); // keeps 26 and 23
+        let (timestamp, _) = find_acceleration_reference(&motions, sample).unwrap();
+        assert_eq!(timestamp, base + Duration::from_millis(23));
     }
 }
