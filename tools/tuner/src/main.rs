@@ -389,25 +389,32 @@ fn classify(
             );
 
             let candidate = policy.candidate().cloned();
-            let mut champion_ok = true;
+            let mut all_champion = true;
+            let mut non_candidate_ok = true;
             let mut candidate_ok = candidate.is_some();
             for knob in &policy.knobs {
                 let active = util::get_path(settings, &knob.path);
-                if let Some(candidate) = &candidate
-                    && candidate.knob == knob.id
-                {
-                    candidate_ok = active.is_some_and(|a| values_equal(a, &candidate.value));
-                } else if !active
+                let champion_match = active
                     .zip(policy.champion_value(knob.id))
-                    .is_some_and(|(a, c)| values_equal(a, c))
-                {
-                    champion_ok = false;
+                    .is_some_and(|(a, c)| values_equal(a, c));
+                if !champion_match {
+                    all_champion = false;
+                }
+                match &candidate {
+                    Some(candidate) if candidate.knob == knob.id => {
+                        candidate_ok = active.is_some_and(|a| values_equal(a, &candidate.value));
+                    }
+                    _ => {
+                        if !champion_match {
+                            non_candidate_ok = false;
+                        }
+                    }
                 }
             }
 
-            if champion_ok {
+            if all_champion {
                 (ArmLabel::Champion, None, None, fingerprint)
-            } else if candidate_ok {
+            } else if candidate_ok && non_candidate_ok {
                 let candidate = candidate.expect("checked");
                 (
                     ArmLabel::Challenger,
@@ -659,4 +666,162 @@ fn collect_replays(dir: &Path, found: &mut Vec<PathBuf>) {
 
 fn now() -> String {
     Local::now().format("%H:%M:%S").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::replay::CutMetrics;
+    use serde_json::json;
+
+    fn play(started_at: DateTime<Local>) -> replay::SongPlay {
+        replay::SongPlay {
+            replay_path: PathBuf::from("/tmp/replay.bsor"),
+            hash: "ABC".into(),
+            song_name: "Song".into(),
+            difficulty: "Expert".into(),
+            mode: "Standard".into(),
+            score: 1000,
+            modifiers: String::new(),
+            finished_at: started_at + ChronoDuration::seconds(120),
+            started_at,
+            duration_s: 120.0,
+            notes: 200,
+            good: 195,
+            bad: 3,
+            missed: 2,
+            pauses: 0,
+            failed: false,
+            cuts: CutMetrics {
+                time_dev_p95_abs_ms: 18.0,
+                dir_err_rate: 0.01,
+                before_mean: 0.9,
+                after_mean: 0.9,
+                ..Default::default()
+            },
+        }
+    }
+
+    fn settings(prediction: i64, divisor: i64, frames: f64) -> serde_json::Value {
+        json!({
+            "headset": {
+                "max_prediction_ms": prediction,
+                "controllers": {
+                    "content": {
+                        "input_poll_divisor": divisor,
+                        "steamvr_pipeline_frames": frames
+                    }
+                }
+            }
+        })
+    }
+
+    fn policy_with_champion() -> Policy {
+        let mut policy = Policy::new(
+            State::default(),
+            live_knobs(),
+            PolicyOptions {
+                explore_rate: 1.0,
+                min_songs_per_arm: 8,
+                max_challenger_songs: 24,
+                noise_floor: 0.01,
+            },
+            Rng::new(1),
+        );
+        policy.adopt_settings(&settings(65, 6, 1.0)).unwrap();
+        policy
+    }
+
+    #[test]
+    fn attributes_a_champion_song() {
+        let mut policy = policy_with_champion();
+        let mut timeline = Timeline::new();
+        let now = Local::now();
+        timeline.push(now - ChronoDuration::seconds(300), settings(65, 6, 1.0));
+
+        let row = classify(
+            &play(now),
+            &timeline,
+            &LatencyHistory::default(),
+            &mut policy,
+        );
+        assert_eq!(row.arm, ArmLabel::Champion);
+        assert!(row.usable());
+        assert!(!policy.state.frozen);
+    }
+
+    #[test]
+    fn attributes_the_challenger_value() {
+        let mut policy = policy_with_champion();
+        // First arm with explore_rate 1.0 is a challenger; settings now carry its value.
+        let arm = policy.arm_for_next();
+        let Arm::Challenger { knob, value } = arm else {
+            panic!("expected a challenger");
+        };
+        let prediction = if knob == "max_prediction_ms" {
+            value.as_i64().unwrap()
+        } else {
+            65
+        };
+
+        let now = Local::now();
+        let mut timeline = Timeline::new();
+        timeline.push(
+            now - ChronoDuration::seconds(300),
+            settings(prediction, 6, 1.0),
+        );
+        // A settings event must exist before the song starts, so push the same values again
+        // with an older timestamp for the champion and the challenger at the boundary.
+        timeline.push(
+            now - ChronoDuration::seconds(60),
+            settings(prediction, 6, 1.0),
+        );
+
+        let row = classify(
+            &play(now),
+            &timeline,
+            &LatencyHistory::default(),
+            &mut policy,
+        );
+        assert_eq!(row.arm, ArmLabel::Challenger);
+        assert_eq!(row.knob.as_deref(), Some(knob.as_str()));
+        assert!(row.usable());
+    }
+
+    #[test]
+    fn external_change_freezes_and_excludes() {
+        let mut policy = policy_with_champion();
+        let now = Local::now();
+        let mut timeline = Timeline::new();
+        // The player changed the poll divisor by hand.
+        timeline.push(now - ChronoDuration::seconds(60), settings(65, 3, 1.0));
+
+        let row = classify(
+            &play(now),
+            &timeline,
+            &LatencyHistory::default(),
+            &mut policy,
+        );
+        assert_eq!(row.arm, ArmLabel::External);
+        assert!(!row.usable());
+        assert!(policy.state.frozen);
+    }
+
+    #[test]
+    fn failed_or_paused_runs_are_excluded() {
+        let mut policy = policy_with_champion();
+        let now = Local::now();
+        let mut timeline = Timeline::new();
+        timeline.push(now - ChronoDuration::seconds(300), settings(65, 6, 1.0));
+
+        let mut paused = play(now);
+        paused.pauses = 1;
+        let row = classify(&paused, &timeline, &LatencyHistory::default(), &mut policy);
+        assert!(!row.usable());
+
+        let mut failed = play(now);
+        failed.failed = true;
+        let row = classify(&failed, &timeline, &LatencyHistory::default(), &mut policy);
+        assert!(!row.usable());
+    }
 }
