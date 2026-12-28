@@ -1,6 +1,8 @@
-name: Build artifacts for PRs
+name: Build artifacts
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
