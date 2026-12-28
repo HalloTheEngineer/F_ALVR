@@ -73,6 +73,26 @@ After the last configuration:
     powershell -ExecutionPolicy Bypass -File collect.ps1
 
 
+SESSION C - SECOND ROUND (about 12 minutes)
+------------------------------------------
+These target encoder and decoder overhead now that the pipeline is one frame.
+Same procedure as Session B: apply, play 2.5 minutes, revert.
+    python tools\profiles\apply.py apply experiments/e7_multipass_off
+    python tools\profiles\apply.py revert experiments/e7_multipass_off
+    python tools\profiles\apply.py apply experiments/e8_idr500
+    python tools\profiles\apply.py revert experiments/e8_idr500
+    python tools\profiles\apply.py apply experiments/e9_foveation_small
+    python tools\profiles\apply.py revert experiments/e9_foveation_small
+    python tools\profiles\apply.py apply experiments/e10_lowlatency_off
+    python tools\profiles\apply.py revert experiments/e10_lowlatency_off
+E7 multi-pass off is expected to help encode time and may cost a little quality.
+E8 is the one to watch on p99/spikes: 100 ms meant ~10 keyframes per second.
+E9 trades edge sharpness for decode time. E10 is a sanity check: if it looks the
+same, the low-latency hint is not doing anything and can be dropped.
+After the last revert, retune head prediction: set Max prediction (ms) to 50,
+then 65, then 80, playing 2 minutes each. The client clamps the prediction to
+this value, so pick the lowest one that still keeps swings feeling consistent;
+the telemetry captures show whether the clamp was active.
 RULES
 -----
 - One experiment at a time in Session B; revert before the next.

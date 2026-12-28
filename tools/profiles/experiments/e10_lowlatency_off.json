@@ -1,0 +1,12 @@
+{
+    "name": "e10_lowlatency_off",
+    "description": "E10: opt out of the decoder low-latency hint (isolates the hint's effect)",
+    "steamvr_restart": false,
+    "values": [
+        {"path": ["session_settings", "video", "mediacodec_extra_options", "content"], "value": [
+            ["priority", {"ty": {"variant": "Int32"}, "value": "0"}],
+            ["vendor.qti-ext-dec-low-latency.enable", {"ty": {"variant": "Int32"}, "value": "1"}],
+            ["low-latency", {"ty": {"variant": "Int32"}, "value": "0"}]
+        ]}
+    ]
+}

@@ -1,0 +1,23 @@
+{
+    "name": "e9_foveation_small",
+    "description": "E9: smaller foveated-encoding centre (0.35 x 0.30 vs 0.45 x 0.40): cheaper decode, softer edges",
+    "steamvr_restart": true,
+    "values": [
+        {
+            "path": [
+                "session_settings",
+                "video",
+                "encoder_config",
+                "content",
+                "foveated_encoding",
+                "content",
+                "center_size",
+                "content"
+            ],
+            "value": [
+                0.35,
+                0.3
+            ]
+        }
+    ]
+}

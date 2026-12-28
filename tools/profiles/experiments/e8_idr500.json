@@ -1,0 +1,8 @@
+{
+    "name": "e8_idr500",
+    "description": "E8: minimum IDR interval 500 ms (fewer keyframes, fewer bitrate spikes than 100 ms)",
+    "steamvr_restart": false,
+    "values": [
+        {"path": ["session_settings", "connection", "minimum_idr_interval_ms"], "value": 500}
+    ]
+}

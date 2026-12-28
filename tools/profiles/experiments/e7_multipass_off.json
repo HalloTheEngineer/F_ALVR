@@ -1,0 +1,8 @@
+{
+    "name": "e7_multipass_off",
+    "description": "E7: NVENC multi-pass off (drops the extra encode pass, at some quality cost)",
+    "steamvr_restart": true,
+    "values": [
+        {"path": ["session_settings", "video", "encoder_config", "content", "nvenc", "multi_pass", "variant"], "value": "Disabled"}
+    ]
+}
