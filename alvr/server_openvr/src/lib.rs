@@ -1,6 +1,8 @@
+mod foveated_encoding;
 mod graphics;
 mod props;
 mod tracking;
+mod vsync;
 
 #[allow(
     non_camel_case_types,
@@ -29,6 +31,7 @@ use alvr_server_core::{
 use alvr_session::{
     BodyTrackingSinkConfig, CodecType, ControllersConfig, ControllersEmulationMode,
 };
+use foveated_encoding::EyeTrackedFoveation;
 use std::{
     collections::VecDeque,
     ffi::{CString, OsStr, c_char, c_void},
@@ -45,6 +48,7 @@ static LOCAL_VIEW_PARAMS: RwLock<[ViewParams; 2]> = RwLock::new([ViewParams::DUM
 static HEAD_POSE_QUEUE: Mutex<VecDeque<(Duration, Pose)>> = Mutex::new(VecDeque::new());
 static FOVEATION_CENTER_QUEUE: Mutex<VecDeque<(Duration, [[f32; 2]; 2])>> =
     Mutex::new(VecDeque::new());
+static EYE_TRACKED_FOVEATION: Mutex<Option<EyeTrackedFoveation>> = Mutex::new(None);
 static EVENT_LOOP_HANDLE: Mutex<Option<thread::JoinHandle<()>>> = Mutex::new(None);
 static IDLE_INIT_HANDLE: Mutex<Option<thread::JoinHandle<()>>> = Mutex::new(None);
 static FACTORY_INIT_DATA: Mutex<Option<FactoryInitData>> = Mutex::new(None);
@@ -60,17 +64,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
     let nvenc = &video.encoder_config.nvenc;
     let amf = &video.encoder_config.amf;
     let hdr = &video.encoder_config.hdr;
-
-    let mut capture_frame_dir = [0i8; 1024];
-    let cstr = CString::new(settings.extra.capture.capture_frame_dir.as_str()).unwrap_or_default();
-    let bytes = cstr.as_bytes_with_nul();
-    unsafe {
-        std::ptr::copy_nonoverlapping(
-            bytes.as_ptr().cast(),
-            capture_frame_dir.as_mut_ptr(),
-            bytes.len().min(1024),
-        )
-    };
 
     let (controllers_enabled, controller_is_tracker, use_separate_hand_trackers) =
         if let Switch::Enabled(config) = &settings.headset.controllers {
@@ -154,6 +147,10 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
             (0, 0, false, 0.0, false)
         };
 
+    // The vsync grid runs at the rate the driver is told about, set here so the announcer never
+    // has to read a setting back across the boundary.
+    vsync::set_refresh_rate(refresh_rate as f32);
+
     Settings {
         m_refreshRate: refresh_rate,
         m_renderWidth: render_width,
@@ -161,7 +158,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
         m_recommendedTargetWidth: target_width as i32,
         m_recommendedTargetHeight: target_height as i32,
         m_nAdapterIndex: video.adapter_index as i32,
-        m_captureFrameDir: capture_frame_dir,
         m_enableFoveatedEncoding: foveated_encoding.is_some(),
         m_foveatedEncoding: FfiFoveatedEncodingParams {
             encodedViewResolution: foveation_params.encoded_view_resolution,
@@ -217,8 +213,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
         m_minimumIdrIntervalMs: settings.connection.minimum_idr_interval_ms,
         m_enableViveTrackerProxy: settings.headset.enable_vive_tracker_proxy,
         m_trackingRefOnly: settings.headset.tracking_ref_only,
-        m_enableLinuxVulkanAsyncCompute: settings.extra.patches.linux_async_compute,
-        m_enableLinuxAsyncReprojection: settings.extra.patches.linux_async_reprojection,
         m_enableControllers: controllers_enabled,
         m_controllerIsTracker: controller_is_tracker,
         m_enableBodyTrackingFakeVive: body_tracking_vive_enabled,
@@ -247,6 +241,18 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                 }
                 ServerCoreEvent::ClientConnected(config) => unsafe {
                     FOVEATION_CENTER_QUEUE.lock().clear();
+                    *EYE_TRACKED_FOVEATION.lock() = config
+                        .foveated_encoding
+                        .filter(|_| {
+                            alvr_server_core::settings()
+                                .headset
+                                .face_tracking
+                                .as_option()
+                                .is_some_and(|config| config.sink.eye_tracked_foveated_encoding)
+                        })
+                        .map(|params| {
+                            EyeTrackedFoveation::new(params, config.transcoding_view_resolution)
+                        });
                     if InitializeStreaming(make_settings(Some(&config))) {
                         RequestDriverResync();
                     } else {
@@ -258,6 +264,7 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
 
                 ServerCoreEvent::ClientDisconnected => unsafe {
                     DeinitializeStreaming();
+                    *EYE_TRACKED_FOVEATION.lock() = None;
                     FOVEATION_CENTER_QUEUE.lock().clear();
                 },
                 ServerCoreEvent::Battery(info) => unsafe {
@@ -268,6 +275,9 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                 },
                 ServerCoreEvent::LocalViewParams(params) => unsafe {
                     *LOCAL_VIEW_PARAMS.write() = params;
+                    if let Some(foveation) = &mut *EYE_TRACKED_FOVEATION.lock() {
+                        foveation.view_params = Some(params);
+                    }
 
                     let ffi_params = [
                         tracking::to_ffi_view_params(params[0]),
@@ -288,6 +298,14 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                         .is_some_and(|c| c.detached_controllers_steamvr_sink);
 
                     if let Some(context) = &*SERVER_CORE_CONTEXT.read() {
+                        if let Some(foveation) = &mut *EYE_TRACKED_FOVEATION.lock() {
+                            foveation.update(
+                                poll_timestamp,
+                                context.get_combined_eye_gaze(poll_timestamp),
+                                Instant::now(),
+                            );
+                        }
+
                         let target_timestamp =
                             poll_timestamp + context.get_motion_to_photon_latency();
                         let controllers_pose_time_offset = context.get_tracker_pose_time_offset();
@@ -469,7 +487,6 @@ fn spawn_event_loop(events_receiver: mpsc::Receiver<ServerCoreEvent>) {
                     }
                 }
                 ServerCoreEvent::RequestIDR => unsafe { RequestIDR() },
-                ServerCoreEvent::CaptureFrame => unsafe { CaptureFrame() },
                 ServerCoreEvent::GameRenderLatencyFeedback(game_latency) => {
                     if cfg!(target_os = "linux") && game_latency.as_secs_f32() > 0.25 {
                         let now = Instant::now();
@@ -568,6 +585,19 @@ extern "C" fn set_video_config_nals(buffer_ptr: *const u8, len: i32, codec: i32)
 
     if let Some(context) = &*SERVER_CORE_CONTEXT.read() {
         context.set_video_config_nals(config_buffer, codec);
+    }
+}
+
+#[unsafe(export_name = "GetEyeTrackedFoveationCenters")]
+extern "C" fn get_eye_tracked_foveation_centers(timestamp_ns: u64) -> FfiFoveationCenters {
+    let centers = EYE_TRACKED_FOVEATION
+        .lock()
+        .as_ref()
+        .and_then(|foveation| foveation.centers(Duration::from_nanos(timestamp_ns)));
+
+    FfiFoveationCenters {
+        valid: centers.is_some(),
+        centerShifts: centers.unwrap_or_default(),
     }
 }
 

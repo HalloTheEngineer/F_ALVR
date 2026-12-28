@@ -6,7 +6,7 @@ use crate::{
     logging_backend, tracking::HandType,
 };
 use alvr_common::{
-    AlvrCodecType, AlvrFoveatedEncodingParams, AlvrPose, AlvrViewParams, log,
+    AlvrCodecType, AlvrFoveatedEncodingParams, AlvrPose, AlvrQuat, AlvrViewParams, log,
     parking_lot::{Mutex, RwLock},
 };
 use alvr_packets::{ButtonEntry, ButtonValue, Haptics};
@@ -70,7 +70,6 @@ pub enum AlvrEvent {
     TrackingUpdated { sample_timestamp_ns: u64 },
     ButtonsUpdated,
     RequestIDR,
-    CaptureFrame,
     RestartPending,
     ShutdownPending,
     ProximityState(bool),
@@ -312,7 +311,6 @@ pub unsafe extern "C" fn alvr_poll_event(out_event: *mut AlvrEvent, timeout_ns: 
                 unsafe { *out_event = AlvrEvent::ButtonsUpdated };
             }
             ServerCoreEvent::RequestIDR => unsafe { *out_event = AlvrEvent::RequestIDR },
-            ServerCoreEvent::CaptureFrame => unsafe { *out_event = AlvrEvent::CaptureFrame },
             ServerCoreEvent::RestartPending => unsafe {
                 *out_event = AlvrEvent::RestartPending;
             },
@@ -377,6 +375,27 @@ pub unsafe extern "C" fn alvr_get_hand_skeleton(
         for (i, joint_pose) in skeleton.iter().enumerate() {
             unsafe { *out_skeleton.add(i) = alvr_common::to_capi_pose(joint_pose) };
         }
+
+        true
+    } else {
+        false
+    }
+}
+
+/// Return head-local gaze for an exact retained tracking timestamp, with -Z along the gaze.
+/// Returns false without writing out_gaze if the sample has no gaze or is no longer retained.
+///
+/// # Safety
+/// out_gaze must point to a valid, writable AlvrQuat.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn alvr_get_combined_eye_gaze(
+    sample_timestamp_ns: u64,
+    out_gaze: *mut AlvrQuat,
+) -> bool {
+    if let Some(context) = &*SERVER_CORE_CONTEXT.read()
+        && let Some(gaze) = context.get_combined_eye_gaze(Duration::from_nanos(sample_timestamp_ns))
+    {
+        unsafe { *out_gaze = alvr_common::to_capi_quat(&gaze) };
 
         true
     } else {

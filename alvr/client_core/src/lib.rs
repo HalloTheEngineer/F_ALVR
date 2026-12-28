@@ -93,7 +93,13 @@ pub struct ClientCoreContext {
 }
 
 impl ClientCoreContext {
-    pub fn new(capabilities: ClientCapabilities, telemetry_base_dir: Option<PathBuf>) -> Self {
+    /// On Android, requests microphone permission together with the additional permissions.
+    #[cfg_attr(not(target_os = "android"), expect(unused_variables))]
+    pub fn new(
+        capabilities: ClientCapabilities,
+        additional_permissions: Vec<&str>,
+        telemetry_base_dir: Option<PathBuf>,
+    ) -> Self {
         dbg_client_core!("Create");
 
         // Make sure to reset config in case of version compat mismatch.
@@ -106,7 +112,11 @@ impl ClientCoreContext {
         {
             dbg_client_core!("Getting permissions");
             #[cfg(not(feature = "lite"))]
-            alvr_system_info::try_get_permission(alvr_system_info::MICROPHONE_PERMISSION);
+            {
+                let mut permissions = additional_permissions;
+                permissions.push(alvr_system_info::MICROPHONE_PERMISSION);
+                alvr_system_info::try_get_permissions(&permissions);
+            }
             alvr_system_info::set_wifi_lock(true);
         }
 
