@@ -189,10 +189,6 @@ pub fn entry_point() {
     assert!(available_exts.khr_opengl_es_enable);
 
     let mut selected_exts = xr::ExtensionSet::default();
-    #[cfg(not(feature = "lite"))]
-    {
-        selected_exts.bd_controller_interaction = true;
-    }
     selected_exts.ext_local_floor = true;
     selected_exts.ext_performance_settings = true;
     selected_exts.ext_user_presence = true;

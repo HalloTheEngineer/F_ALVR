@@ -13,8 +13,6 @@ use std::{
     net::{IpAddr, Ipv4Addr},
 };
 
-pub const MICROPHONE_PERMISSION: &str = "android.permission.RECORD_AUDIO";
-
 pub fn vm() -> JavaVM {
     unsafe { JavaVM::from_raw(ndk_context::android_context().vm().cast()) }
 }
@@ -74,10 +72,6 @@ pub fn try_get_permissions(permissions: &[&str]) {
         JniResult::Ok(())
     })
     .unwrap();
-}
-
-pub fn try_get_permission(permission: &str) {
-    try_get_permissions(&[permission]);
 }
 
 pub fn build_string(ty: &CStr) -> String {

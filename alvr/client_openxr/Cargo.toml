@@ -8,11 +8,6 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
-[features]
-# Lite build: only the OpenXR extensions needed for controller based VR, and only the generic
-# OpenXR loader is shipped.
-lite = ["alvr_client_core/lite"]
-
 [dependencies]
 alvr_common.workspace = true
 alvr_client_core.workspace = true
@@ -21,10 +16,10 @@ alvr_packets.workspace = true
 alvr_session.workspace = true
 alvr_system_info.workspace = true
 
-jni = "0.22"
 openxr = "0.21"
 
 [target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
 # Pinning android-activity to 0.6.0. v0.6.1 changed ndk-context initialization from Activity to
 # Application Context. Some unidentified dependency still assumes Activity context, causing freezes.
 android-activity = { version = "=0.6.0", features = ["native-activity"] }
@@ -51,9 +46,6 @@ min_sdk_version = 28
 target_sdk_version = 32
 
 [[package.metadata.android.uses_feature]]
-name = "android.hardware.microphone"
-required = true
-[[package.metadata.android.uses_feature]]
 name = "android.hardware.vr.headtracking"
 required = true
 version = 1
@@ -69,8 +61,6 @@ name = "android.permission.ACCESS_NETWORK_STATE"
 name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"
-[[package.metadata.android.uses_permission]]
-name = "android.permission.RECORD_AUDIO"
 # WAKE_LOCK is needed for proper wifi locking
 # https://developer.android.com/reference/android/net/wifi/WifiManager.WifiLock
 [[package.metadata.android.uses_permission]]
@@ -107,29 +97,6 @@ categories = [
 ]
 
 # Quest entries
-[[package.metadata.android.uses_feature]]
-name = "oculus.software.eye_tracking"
-required = false
-[[package.metadata.android.uses_feature]]
-name = "oculus.software.face_tracking"
-required = false
-[[package.metadata.android.uses_feature]]
-name = "oculus.software.handtracking"
-required = false
-[[package.metadata.android.uses_feature]]
-name = "com.oculus.feature.PASSTHROUGH"
-required = false
-[[package.metadata.android.uses_feature]]
-name = "com.oculus.software.body_tracking"
-required = false
-[[package.metadata.android.uses_permission]]
-name = "com.oculus.permission.BODY_TRACKING"
-[[package.metadata.android.uses_permission]]
-name = "com.oculus.permission.EYE_TRACKING"
-[[package.metadata.android.uses_permission]]
-name = "com.oculus.permission.FACE_TRACKING"
-[[package.metadata.android.uses_permission]]
-name = "com.oculus.permission.HAND_TRACKING"
 [[package.metadata.android.uses_permission]]
 name = "com.oculus.permission.WIFI_LOCK"
 [[package.metadata.android.application.meta_data]]
@@ -143,26 +110,8 @@ value = "all"
 [[package.metadata.android.application.meta_data]]
 name = "com.oculus.vr.focusaware"
 value = "true"
-[[package.metadata.android.application.meta_data]]
-name = "com.oculus.handtracking.frequency"
-value = "HIGH"
-[[package.metadata.android.application.meta_data]]
-name = "com.oculus.handtracking.version"
-value = "V2.0"
 
 # Vive entries
-[[package.metadata.android.uses_feature]]
-name = "wave.feature.eyetracking"
-required = false
-[[package.metadata.android.uses_feature]]
-name = "wave.feature.handtracking"
-required = true
-[[package.metadata.android.uses_feature]]
-name = "wave.feature.lipexpression"
-required = false
-[[package.metadata.android.application.meta_data]]
-name = "minWaveSDKVersion"
-value = "1"
 [[package.metadata.android.application.meta_data]]
 name = "com.htc.vr.content.NumController"
 value = "1,2"
@@ -174,22 +123,6 @@ name = "com.htc.vr.content.NumDoFHmd"
 value = "3,6DoF"
 
 # Pico entries
-[[package.metadata.android.uses_permission]]
-name = "com.picovr.permission.EYE_TRACKING"
-[[package.metadata.android.uses_permission]]
-name = "com.picovr.permission.FACE_TRACKING"
-[[package.metadata.android.application.meta_data]]
-name = "eyetracking_calibration"
-value = "true"
-[[package.metadata.android.application.meta_data]]
-name = "handtracking"
-value = "1"
-[[package.metadata.android.application.meta_data]]
-name = "picovr.software.eye_tracking"
-value = "1"
-[[package.metadata.android.application.meta_data]]
-name = "picovr.software.face_tracking"
-value = "true"
 [[package.metadata.android.application.meta_data]]
 name = "pvr.app.type"
 value = "vr"
@@ -217,12 +150,6 @@ name = "android.software.xr.api.openxr"
 required = true
 [[package.metadata.android.uses_feature]]
 name = "android.software.xr.input.controller"
-required = false
-[[package.metadata.android.uses_feature]]
-name = "android.software.xr.input.hand_tracking"
-required = false
-[[package.metadata.android.uses_feature]]
-name = "android.software.xr.input.eye_tracking"
 required = false
 
 [[package.metadata.android.application.uses_native_library]]
