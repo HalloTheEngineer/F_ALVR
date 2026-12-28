@@ -147,6 +147,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reads_the_port_and_settings_from_session_json() {
+        let dir = std::env::temp_dir().join(format!("alvr-tuner-session-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("session.json");
+        std::fs::write(
+            &path,
+            r#"{"session_settings":{"connection":{"web_server_port":8123},"headset":{"max_prediction_ms":65}}}"#,
+        )
+        .unwrap();
+
+        let alvr = Alvr::discover(Some(&path)).unwrap();
+        assert_eq!(alvr.port(), 8123);
+        assert_eq!(
+            alvr.settings().unwrap()["headset"]["max_prediction_ms"],
+            json!(65)
+        );
+        assert_eq!(alvr.events_url(), "ws://127.0.0.1:8123/api/events");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn payload_matches_the_dashboard_shape() {
         let values = vec![
             (
