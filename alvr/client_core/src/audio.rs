@@ -1,4 +1,3 @@
-use alvr_audio::Device;
 use alvr_common::{
     anyhow::{Result, bail},
     parking_lot::Mutex,
@@ -13,7 +12,6 @@ use std::{collections::VecDeque, slice, sync::Arc};
 
 pub fn play_audio_loop(
     is_running: impl Fn() -> bool,
-    _device: &Device,
     channels_count: u16,
     sample_rate: u32,
     config: AudioBufferingConfig,

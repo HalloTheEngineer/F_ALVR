@@ -10,9 +10,9 @@ alvr_common.workspace = true
 alvr_session.workspace = true
 alvr_sockets.workspace = true
 
+[target.'cfg(not(target_os = "android"))'.dependencies]
 cpal = "0.16"
 rodio = "0.21"
-serde = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [

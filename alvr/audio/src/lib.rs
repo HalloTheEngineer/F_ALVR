@@ -7,23 +7,32 @@ pub mod linux;
 #[cfg(windows)]
 pub use crate::windows::*;
 
+use alvr_common::{ConnectionError, anyhow::Result, info, parking_lot::Mutex};
+#[cfg(not(target_os = "android"))]
 use alvr_common::{
-    ConnectionError, ToAny,
-    anyhow::{self, Context, Result, bail},
-    info,
-    parking_lot::Mutex,
+    ToAny,
+    anyhow::{self, Context, bail},
 };
+#[cfg(not(target_os = "android"))]
 use alvr_session::{AudioBufferingConfig, CustomAudioDeviceConfig};
-use alvr_sockets::{StreamReceiver, StreamSender};
+use alvr_sockets::StreamReceiver;
+#[cfg(not(target_os = "android"))]
+use alvr_sockets::StreamSender;
+#[cfg(not(target_os = "android"))]
 use cpal::{
     BufferSize, Host, Sample, SampleFormat, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+#[cfg(not(target_os = "android"))]
 use rodio::{OutputStreamBuilder, Source};
-use std::{collections::VecDeque, sync::Arc, thread, time::Duration};
+#[cfg(not(target_os = "android"))]
+use std::thread;
+use std::{collections::VecDeque, sync::Arc, time::Duration};
 
+#[cfg(not(target_os = "android"))]
 pub use cpal::Device;
 
+#[cfg(not(target_os = "android"))]
 fn device_from_custom_config(
     host: &Host,
     config: &CustomAudioDeviceConfig,
@@ -51,6 +60,7 @@ fn device_from_custom_config(
     })
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn new_output(config: Option<&CustomAudioDeviceConfig>) -> Result<Device> {
     let host = cpal::default_host();
 
@@ -64,6 +74,7 @@ pub fn new_output(config: Option<&CustomAudioDeviceConfig>) -> Result<Device> {
     Ok(device)
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn input_sample_rate(dev: &Device) -> Result<u32> {
     let config = dev
         .default_input_config()
@@ -73,12 +84,14 @@ pub fn input_sample_rate(dev: &Device) -> Result<u32> {
     Ok(config.sample_rate().0)
 }
 
+#[cfg(not(target_os = "android"))]
 pub enum AudioRecordState {
     Recording,
     ShouldStop,
     Err(Option<anyhow::Error>),
 }
 
+#[cfg(not(target_os = "android"))]
 pub enum AudioChannel {
     FrontLeft,
     FrontRight,
@@ -96,6 +109,7 @@ pub enum AudioChannel {
     LowFrequency,
 }
 
+#[cfg(not(target_os = "android"))]
 fn downmix_channels(channels: &[AudioChannel], data: &[u8], out_channels: u16) -> Vec<u8> {
     let mut left = 0.0;
     let mut right = 0.0;
@@ -132,6 +146,7 @@ fn downmix_channels(channels: &[AudioChannel], data: &[u8], out_channels: u16) -
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn downmix_audio(data: Vec<u8>, in_channels: u16, out_channels: u16) -> Vec<u8> {
     if in_channels == out_channels {
         data
@@ -184,6 +199,7 @@ fn downmix_audio(data: Vec<u8>, in_channels: u16, out_channels: u16) -> Vec<u8> 
 }
 
 #[allow(unused_variables)]
+#[cfg(not(target_os = "android"))]
 pub fn record_audio_blocking(
     is_running: Arc<dyn Fn() -> bool + Send + Sync>,
     mut sender: StreamSender<()>,
@@ -332,7 +348,8 @@ pub fn receive_samples_loop(
             .as_chunks::<2>()
             .0
             .iter()
-            .map(|&bytes| i16::from_ne_bytes(bytes).to_sample::<f32>())
+            // Same conversion as cpal's i16 to f32 sample conversion.
+            .map(|&bytes| i16::from_ne_bytes(bytes) as f32 / 32768.0)
             .collect::<Vec<_>>();
 
         let mut sample_buffer_ref = sample_buffer.lock();
@@ -414,6 +431,7 @@ pub fn receive_samples_loop(
     Ok(())
 }
 
+#[cfg(not(target_os = "android"))]
 struct StreamingSource {
     sample_buffer: Arc<Mutex<VecDeque<f32>>>,
     current_batch: Vec<f32>,
@@ -423,6 +441,7 @@ struct StreamingSource {
     batch_frames_count: usize,
 }
 
+#[cfg(not(target_os = "android"))]
 impl Source for StreamingSource {
     fn current_span_len(&self) -> Option<usize> {
         None
@@ -441,6 +460,7 @@ impl Source for StreamingSource {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl Iterator for StreamingSource {
     type Item = f32;
 
@@ -463,6 +483,7 @@ impl Iterator for StreamingSource {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn play_audio_loop(
     is_running: impl Fn() -> bool,
     device: &Device,

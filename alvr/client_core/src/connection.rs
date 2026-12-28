@@ -19,10 +19,10 @@ use alvr_packets::{
     TrackingData, VIDEO, VideoPacketHeader, VideoStreamingCapabilities,
     VideoStreamingCapabilitiesExt,
 };
-use alvr_session::{SocketTransport, settings_schema::Switch};
+use alvr_session::{AudioBufferingConfig, SocketTransport, settings_schema::Switch};
 use alvr_sockets::{
     HandshakeConnection, KEEPALIVE_INTERVAL, KEEPALIVE_TIMEOUT, PeerType, ServerConnectionResult,
-    SocketConnection, SocketConnectionConfig, StreamSender,
+    SocketConnection, SocketConnectionConfig, StreamReceiver, StreamSender,
 };
 use std::{
     collections::VecDeque,
@@ -30,11 +30,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-
-#[cfg(target_os = "android")]
-use crate::audio;
-#[cfg(not(target_os = "android"))]
-use alvr_audio as audio;
 
 const INITIAL_MESSAGE: &str = concat!(
     "Searching for streamer...\n",
@@ -311,7 +306,11 @@ fn connection_pipeline(
     // ---------- GAME AUDIO STREAM ----------
 
     let game_audio_thread = if let Switch::Enabled(config) = settings.audio.game_audio {
+        // On Android the playback goes straight to AAudio, so no cpal device is needed.
+        #[cfg(not(target_os = "android"))]
         let device = alvr_audio::new_output(None).to_con()?;
+        #[cfg(target_os = "android")]
+        let device = ();
 
         let mut game_audio_receiver =
             socket.subscribe_to_stream(AUDIO, preferred_transports.game_audio, MAX_UNREAD_PACKETS);
@@ -319,7 +318,7 @@ fn connection_pipeline(
             let ctx = Arc::clone(&ctx);
             move || {
                 while is_streaming(&ctx) {
-                    alvr_common::show_err(audio::play_audio_loop(
+                    alvr_common::show_err(play_game_audio(
                         || is_streaming(&ctx),
                         &device,
                         2,
@@ -571,4 +570,35 @@ fn connection_pipeline(
     dbg_connection!("connection_pipeline: End");
 
     Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn play_game_audio(
+    is_running: impl Fn() -> bool,
+    _device: &(),
+    channels_count: u16,
+    sample_rate: u32,
+    config: AudioBufferingConfig,
+    receiver: &mut StreamReceiver<()>,
+) -> alvr_common::anyhow::Result<()> {
+    crate::audio::play_audio_loop(is_running, channels_count, sample_rate, config, receiver)
+}
+
+#[cfg(not(target_os = "android"))]
+fn play_game_audio(
+    is_running: impl Fn() -> bool,
+    device: &alvr_audio::Device,
+    channels_count: u16,
+    sample_rate: u32,
+    config: AudioBufferingConfig,
+    receiver: &mut StreamReceiver<()>,
+) -> alvr_common::anyhow::Result<()> {
+    alvr_audio::play_audio_loop(
+        is_running,
+        device,
+        channels_count,
+        sample_rate,
+        config,
+        receiver,
+    )
 }
