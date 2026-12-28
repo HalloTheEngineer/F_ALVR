@@ -29,7 +29,7 @@ use alvr_system_info::Platform;
 use connection::{ConnectionContext, DecoderCallback};
 use std::{
     collections::{HashSet, VecDeque},
-    sync::Arc,
+    sync::{Arc, atomic::Ordering},
     thread::{self, JoinHandle},
     time::Duration,
 };
@@ -133,7 +133,10 @@ impl ClientCoreContext {
     }
 
     pub fn set_max_prediction(&self, max_prediction_ms: u64) {
-        *self.connection_context.max_prediction.write() = Duration::from_millis(max_prediction_ms);
+        self.connection_context.max_prediction.store(
+            Duration::from_millis(max_prediction_ms).as_nanos() as u64,
+            Ordering::Relaxed,
+        );
     }
 
     pub fn resume(&self) {
@@ -248,17 +251,14 @@ impl ClientCoreContext {
         }
     }
 
+    /// Total latency to predict for. Read from an atomic, so the input loop can call this several
+    /// times per frame without contending with the statistics manager.
     pub fn get_total_prediction_offset(&self) -> Duration {
-        dbg_client_core!("get_total_prediction_offset");
-
-        if let Some(stats) = &*self.connection_context.statistics_manager.lock() {
-            Duration::min(
-                stats.average_total_pipeline_latency(),
-                *self.connection_context.max_prediction.read(),
-            )
-        } else {
-            Duration::ZERO
-        }
+        Duration::from_nanos(
+            self.connection_context
+                .prediction_offset
+                .load(Ordering::Relaxed),
+        )
     }
 
     /// The callback should return true if the frame was successfully submitted to the decoder
@@ -294,6 +294,19 @@ impl ClientCoreContext {
 
         if let Some(stats) = &mut *self.connection_context.statistics_manager.lock() {
             stats.report_compositor_start(timestamp);
+
+            // Refresh the value the input loop uses for prediction. Doing it here, once per
+            // frame, keeps the sliding average out of the input loop's hot path.
+            let max_prediction = Duration::from_nanos(
+                self.connection_context
+                    .max_prediction
+                    .load(Ordering::Relaxed),
+            );
+            let prediction_offset =
+                Duration::min(stats.average_total_pipeline_latency(), max_prediction);
+            self.connection_context
+                .prediction_offset
+                .store(prediction_offset.as_nanos() as u64, Ordering::Relaxed);
         }
 
         self.connection_context

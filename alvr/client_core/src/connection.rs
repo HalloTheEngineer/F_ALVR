@@ -26,7 +26,11 @@ use alvr_sockets::{
 };
 use std::{
     collections::VecDeque,
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -62,7 +66,12 @@ pub struct ConnectionContext {
     pub statistics_manager: Mutex<Option<StatisticsManager>>,
     pub decoder_callback: Mutex<Option<Box<DecoderCallback>>>,
     pub video_frame_metadata_queue: Mutex<VecDeque<(Duration, VideoFrameMetadata)>>,
-    pub max_prediction: RwLock<Duration>,
+    // Upper bound of the prediction, in nanoseconds. Kept atomic so that the input loop can read
+    // it several times per frame without taking a lock.
+    pub max_prediction: AtomicU64,
+    // Prediction offset actually used by the input loop, in nanoseconds. Recomputed once per frame
+    // from the statistics so that the input loop does not have to lock the statistics manager.
+    pub prediction_offset: AtomicU64,
 }
 
 fn set_hud_message(event_queue: &Mutex<VecDeque<ClientCoreEvent>>, message: &str) {
@@ -188,7 +197,11 @@ fn connection_pipeline(
     let settings = stream_config.settings.clone();
     let negotiated_config = stream_config.negotiated_config.clone();
 
-    *ctx.max_prediction.write() = Duration::from_millis(settings.headset.max_prediction_ms);
+    ctx.max_prediction.store(
+        Duration::from_millis(settings.headset.max_prediction_ms).as_nanos() as u64,
+        Ordering::Relaxed,
+    );
+    ctx.prediction_offset.store(0, Ordering::Relaxed);
 
     *ctx.statistics_manager.lock() = Some(StatisticsManager::new(
         settings.connection.statistics_history_size,
