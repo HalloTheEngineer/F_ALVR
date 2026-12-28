@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>ALVRTuner</AssemblyName>
+    <RootNamespace>ALVRTuner</RootNamespace>
+    <Nullable>disable</Nullable>
+    <!-- Override on the command line: dotnet build -p:BeatSaberDir="D:\Games\Beat Saber" -->
+    <BeatSaberDir Condition="'$(BeatSaberDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Beat Saber</BeatSaberDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- BSIPA's reference assemblies, installed into Libs/ by the BSIPA installer. -->
+    <Reference Include="IPA.Loader">
+      <HintPath>$(BeatSaberDir)\Libs\IPA.Loader.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(BeatSaberDir)\Libs\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.SceneManagementModule">
+      <HintPath>$(BeatSaberDir)\Libs\UnityEngine.SceneManagementModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

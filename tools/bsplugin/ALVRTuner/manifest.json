@@ -1,0 +1,11 @@
+{
+    "name": "ALVR Tuner",
+    "id": "alvr-tuner",
+    "version": "0.1.0",
+    "author": "F_ALVR",
+    "description": "Writes the current scene to UserData/ALVRTuner/state.json so tools/tuner can change ALVR settings between songs. Read-only: it never touches scoring, input or settings.",
+    "gameVersion": "1.29.0",
+    "dependsOn": [],
+    "loadBefore": [],
+    "files": ["ALVRTuner.dll"]
+}
