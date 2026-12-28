@@ -221,7 +221,6 @@ version = "21.0.0-dev17"
 dependencies = [
  "alvr_audio",
  "alvr_common",
- "alvr_graphics",
  "alvr_packets",
  "alvr_session",
  "alvr_sockets",

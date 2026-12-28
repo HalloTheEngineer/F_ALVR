@@ -5,8 +5,6 @@
     clippy::unseparated_literal_suffix
 )]
 
-mod c_api;
-
 #[cfg(target_os = "android")]
 mod audio;
 mod connection;
