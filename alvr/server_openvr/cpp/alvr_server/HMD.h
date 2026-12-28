@@ -53,7 +53,6 @@ private:
     std::shared_ptr<OvrDirectModeComponent> m_directModeComponent;
 #endif
 
-
 #ifndef _WIN32
     bool m_refreshRateSet = false;
 #endif

@@ -100,7 +100,6 @@ struct Settings {
     bool m_enableFoveatedEncoding;
     FfiFoveatedEncodingParams m_foveatedEncoding;
 
-
     int m_codec;
     int m_h264Profile;
     bool m_use10bitEncoder;

@@ -52,7 +52,6 @@ void init_paths() {
     RIGHT_TRIGGER_VALUE_ID = PathStringToHash("/user/hand/right/input/trigger/value");
     RIGHT_SQUEEZE_VALUE_ID = PathStringToHash("/user/hand/right/input/squeeze/value");
 
-
     LEFT_CONTROLLER_BUTTON_MAPPING.insert(
         { PathStringToHash("/user/hand/left/input/system/click"),
           { { "/input/system/click", "/input/left_ps/click" }, ButtonType::Binary } }

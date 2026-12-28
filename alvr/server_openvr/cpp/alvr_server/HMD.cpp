@@ -29,7 +29,6 @@ Hmd::Hmd()
     this->m_viewParams[1] = dummy_m_viewParams;
 
     m_poseHistory = std::make_shared<PoseHistory>();
-
 }
 
 Hmd::~Hmd() {
