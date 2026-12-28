@@ -119,3 +119,24 @@ jobs:
         with:
           name: Android APK
           path: ./build/alvr_client_android/alvr_client_android.apk
+  tuner:
+    # The tuner is a standalone workspace outside alvr/*, so nothing else builds its binary.
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/tuner
+      - name: Build tuner
+        run: cargo build --release --manifest-path tools/tuner/Cargo.toml
+      - name: Upload tuner
+        uses: actions/upload-artifact@v7
+        with:
+          name: ALVR tuner (${{ matrix.os }})
+          path: |
+            tools/tuner/target/release/alvr_tuner*
+            tools/tuner/README.md
+            tools/tuner/tuner.example.json
