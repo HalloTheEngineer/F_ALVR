@@ -10,7 +10,6 @@
 
 class Controller;
 class Controller;
-class ViveTrackerProxy;
 
 class CEncoder;
 #ifdef _WIN32
@@ -54,7 +53,6 @@ private:
     std::shared_ptr<OvrDirectModeComponent> m_directModeComponent;
 #endif
 
-    std::shared_ptr<ViveTrackerProxy> m_viveTrackerProxy;
 
 #ifndef _WIN32
     bool m_refreshRateSet = false;

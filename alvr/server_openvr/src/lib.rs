@@ -168,8 +168,6 @@ fn make_settings(negotiated: Option<&ServerNegotiatedStreamingConfig>) -> Settin
         m_nvencRcAverageBitrate: nvenc.rc_average_bitrate,
         m_nvencEnableWeightedPrediction: nvenc.enable_weighted_prediction,
         m_minimumIdrIntervalMs: settings.connection.minimum_idr_interval_ms,
-        m_enableViveTrackerProxy: settings.headset.enable_vive_tracker_proxy,
-        m_trackingRefOnly: settings.headset.tracking_ref_only,
         m_enableLinuxVulkanAsyncCompute: settings.extra.patches.linux_async_compute,
         m_enableLinuxAsyncReprojection: settings.extra.patches.linux_async_reprojection,
         m_enableControllers: controllers_enabled,

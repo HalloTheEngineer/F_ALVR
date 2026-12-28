@@ -5,7 +5,6 @@
 #include "Paths.h"
 #include "PoseHistory.h"
 #include "Utils.h"
-#include "ViveTrackerProxy.h"
 #include "bindings.h"
 
 #ifdef _WIN32
@@ -17,11 +16,7 @@
 #endif
 
 Hmd::Hmd()
-    : TrackedDevice(
-          HEAD_ID,
-          Settings_Instance()->m_trackingRefOnly ? vr::TrackedDeviceClass_TrackingReference
-                                                 : vr::TrackedDeviceClass_HMD
-      )
+    : TrackedDevice(HEAD_ID, vr::TrackedDeviceClass_HMD)
     , m_baseComponentsInitialized(false)
     , m_streamComponentsInitialized(false) {
     Debug("Hmd::constructor");
@@ -35,16 +30,6 @@ Hmd::Hmd()
 
     m_poseHistory = std::make_shared<PoseHistory>();
 
-    if (Settings_Instance()->m_enableViveTrackerProxy) {
-        m_viveTrackerProxy = std::make_unique<ViveTrackerProxy>(*this);
-        if (!vr::VRServerDriverHost()->TrackedDeviceAdded(
-                m_viveTrackerProxy->GetSerialNumber(),
-                vr::TrackedDeviceClass_GenericTracker,
-                m_viveTrackerProxy.get()
-            )) {
-            Warn("Failed to register Vive tracker");
-        }
-    }
 }
 
 Hmd::~Hmd() {
@@ -202,9 +187,6 @@ void Hmd::OnPoseUpdated(uint64_t targetTimestampNs, FfiDeviceMotion motion) {
     this->submit_pose(pose);
 
     m_poseHistory->OnPoseUpdated(targetTimestampNs, motion);
-
-    if (m_viveTrackerProxy)
-        m_viveTrackerProxy->update();
 
 #if !defined(_WIN32) && !defined(__APPLE__)
     // This has to be set after initialization is done, because something in vrcompositor is

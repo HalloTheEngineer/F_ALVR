@@ -912,12 +912,6 @@ This is mainly for Quest headsets, mileage may vary on other devices."#
     #[schema(strings(display_name = "Extra OpenVR properties"))]
     pub extra_openvr_props: Vec<OpenvrProperty>,
 
-    #[schema(flag = "steamvr-restart")]
-    pub tracking_ref_only: bool,
-
-    #[schema(flag = "steamvr-restart")]
-    pub enable_vive_tracker_proxy: bool,
-
     #[schema(strings(
         help = "Maximum prediction for head and controllers. Used to avoid too much jitter during loading."
     ))]
@@ -1499,8 +1493,6 @@ pub fn session_settings_default() -> SettingsDefault {
                 },
             },
             extra_openvr_props: default_custom_openvr_props.clone(),
-            tracking_ref_only: false,
-            enable_vive_tracker_proxy: false,
             controllers: SwitchDefault {
                 enabled: true,
                 content: ControllersConfigDefault {

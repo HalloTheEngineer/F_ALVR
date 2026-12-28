@@ -143,8 +143,6 @@ struct Settings {
 
     unsigned long long m_minimumIdrIntervalMs;
 
-    bool m_enableViveTrackerProxy = false;
-    bool m_trackingRefOnly = false;
     bool m_enableLinuxVulkanAsyncCompute;
     bool m_enableLinuxAsyncReprojection;
 

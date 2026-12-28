@@ -153,8 +153,6 @@ pub fn compute_restart_settings_hash(
     steamvr_hmd_init_config.refresh_rate.hash(&mut h);
     // Pre-init settings fields (read directly from settings)
     settings.video.adapter_index.hash(&mut h);
-    settings.headset.tracking_ref_only.hash(&mut h);
-    settings.headset.enable_vive_tracker_proxy.hash(&mut h);
     settings.extra.patches.linux_async_compute.hash(&mut h);
     settings.extra.patches.linux_async_reprojection.hash(&mut h);
     // Encoder / codec
@@ -1140,26 +1138,24 @@ fn connection_pipeline(
 
                 match packet {
                     ClientControlPacket::PlayspaceSync(packet) => {
-                        if !initial_settings.headset.tracking_ref_only {
-                            let session_manager_lock = SESSION_MANAGER.read();
-                            let config = &session_manager_lock.settings().headset;
-                            ctx.tracking_manager
-                                .write()
-                                .recenter(&config.recentering_mode);
+                        let session_manager_lock = SESSION_MANAGER.read();
+                        let config = &session_manager_lock.settings().headset;
+                        ctx.tracking_manager
+                            .write()
+                            .recenter(&config.recentering_mode);
 
-                            let area = packet.unwrap_or(Vec2::new(2.0, 2.0));
-                            let wh = area.x * area.y;
-                            if wh.is_finite() && wh > 0.0 {
-                                info!("Received new playspace with size: {}", area);
-                                ctx.events_sender
-                                    .send(ServerCoreEvent::PlayspaceSync(area))
-                                    .ok();
-                            } else {
-                                warn!("Received invalid playspace size: {}", area);
-                                ctx.events_sender
-                                    .send(ServerCoreEvent::PlayspaceSync(Vec2::new(2.0, 2.0)))
-                                    .ok();
-                            }
+                        let area = packet.unwrap_or(Vec2::new(2.0, 2.0));
+                        let wh = area.x * area.y;
+                        if wh.is_finite() && wh > 0.0 {
+                            info!("Received new playspace with size: {}", area);
+                            ctx.events_sender
+                                .send(ServerCoreEvent::PlayspaceSync(area))
+                                .ok();
+                        } else {
+                            warn!("Received invalid playspace size: {}", area);
+                            ctx.events_sender
+                                .send(ServerCoreEvent::PlayspaceSync(Vec2::new(2.0, 2.0)))
+                                .ok();
                         }
                     }
                     ClientControlPacket::RequestIdr => {
