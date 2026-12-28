@@ -4,21 +4,16 @@ use alvr_common::{
     parking_lot::Mutex,
 };
 use alvr_session::AudioBufferingConfig;
-use alvr_sockets::{StreamReceiver, StreamSender};
+use alvr_sockets::StreamReceiver;
 use ndk::audio::{
     AudioCallbackResult, AudioDirection, AudioFormat, AudioPerformanceMode, AudioSharingMode,
     AudioStreamBuilder,
 };
-use std::{
-    collections::VecDeque,
-    mem, slice,
-    sync::{Arc, mpsc},
-    time::Duration,
-};
+use std::{collections::VecDeque, slice, sync::Arc};
 
 pub fn play_audio_loop(
     is_running: impl Fn() -> bool,
-    device: &Device,
+    _device: &Device,
     channels_count: u16,
     sample_rate: u32,
     config: AudioBufferingConfig,

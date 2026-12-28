@@ -1,17 +1,14 @@
 use crate::{
     Platform,
-    extra_extensions::{
-        self, BodyTrackerBD, BodyTrackerFB, EyeTrackerSocial, FaceTracker2FB, FaceTrackerBD,
-        FacialTrackerHTC, MotionTrackerBD, MultimodalMeta,
-    },
+    extra_extensions::{BodyTrackerBD, BodyTrackerFB, MotionTrackerBD, MultimodalMeta},
 };
 use alvr_common::{
     glam::{Quat, Vec3},
     *,
 };
 use alvr_graphics::HandData;
-use alvr_packets::{ButtonEntry, ButtonValue, ClientStreamConfig, FaceData, FaceExpressions};
-use alvr_session::{BodyTrackingBDConfig, BodyTrackingSourcesConfig, FaceTrackingSourcesConfig};
+use alvr_packets::{ButtonEntry, ButtonValue, ClientStreamConfig};
+use alvr_session::{BodyTrackingBDConfig, BodyTrackingSourcesConfig};
 use openxr as xr;
 use std::{
     collections::{HashMap, HashSet},
@@ -115,21 +112,6 @@ pub struct HandInteraction {
     pub skeleton_tracker: Option<xr::HandTracker>,
 }
 
-pub enum FaceExpressionsTracker {
-    Fb(FaceTracker2FB),
-    Bd(FaceTrackerBD),
-    Htc {
-        eye: Option<FacialTrackerHTC>,
-        lip: Option<FacialTrackerHTC>,
-    },
-}
-
-pub struct FaceSources {
-    eyes_combined: Option<(xr::Action<xr::Posef>, xr::Space)>,
-    eyes_social: Option<EyeTrackerSocial>,
-    face_expressions_tracker: Option<FaceExpressionsTracker>,
-}
-
 pub enum BodyTracker {
     Fb {
         tracker: BodyTrackerFB,
@@ -141,7 +123,6 @@ pub enum BodyTracker {
 
 #[derive(Clone)]
 pub struct InteractionSourcesConfig {
-    pub face_tracking: Option<FaceTrackingSourcesConfig>,
     pub body_tracking: Option<BodyTrackingSourcesConfig>,
     pub prefers_multimodal_input: bool,
 }
@@ -149,12 +130,6 @@ pub struct InteractionSourcesConfig {
 impl InteractionSourcesConfig {
     pub fn new(config: &ClientStreamConfig) -> Self {
         Self {
-            face_tracking: config
-                .settings
-                .headset
-                .face_tracking
-                .as_option()
-                .map(|c| c.sources.clone()),
             body_tracking: config
                 .settings
                 .headset
@@ -181,7 +156,6 @@ pub struct InteractionContext {
     pub hands_interaction: [HandInteraction; 2],
     multimodal_handle: Option<MultimodalMeta>,
     pub multimodal_hands_enabled: bool,
-    pub face_sources: FaceSources,
     pub body_source: Option<BodyTracker>,
 }
 
@@ -391,55 +365,6 @@ impl InteractionContext {
             xr_session.create_hand_tracker(xr::Hand::RIGHT),
         );
 
-        let eyes_combined =
-            if extra_extensions::supports_eye_gaze_interaction(&xr_session, xr_system) {
-                let action = action_set
-                    .create_action("combined_eye_gaze", "Combined eye gaze", &[])
-                    .unwrap();
-
-                let res = xr_instance.suggest_interaction_profile_bindings(
-                    xr_instance
-                        .string_to_path("/interaction_profiles/ext/eye_gaze_interaction")
-                        .unwrap(),
-                    &[binding(&action, "/user/eyes_ext/input/gaze_ext/pose")],
-                );
-                if res.is_err() {
-                    warn!("Failed to register combined eye gaze input: {res:?}");
-                }
-
-                let space = action
-                    .create_space(&xr_session, xr::Path::NULL, xr::Posef::IDENTITY)
-                    .unwrap();
-
-                Some((action, space))
-            } else {
-                None
-            };
-
-        // Note: HTC facial tracking can only be created at startup before xrBeginSession. We don't
-        // know the reason.
-        let face_expressions_tracker = if platform.is_vive() {
-            let eye = check_ext_object(
-                "FacialTrackerHTC (eyes)",
-                FacialTrackerHTC::new(
-                    xr_session.clone(),
-                    xr_system,
-                    xr::FacialTrackingTypeHTC::EYE_DEFAULT,
-                ),
-            );
-            let lip = check_ext_object(
-                "FacialTrackerHTC (lips)",
-                FacialTrackerHTC::new(
-                    xr_session.clone(),
-                    xr_system,
-                    xr::FacialTrackingTypeHTC::LIP_DEFAULT,
-                ),
-            );
-            Some(FaceExpressionsTracker::Htc { eye, lip })
-        } else {
-            None
-        };
-
         xr_session.attach_action_sets(&[&action_set]).unwrap();
 
         Self {
@@ -479,11 +404,6 @@ impl InteractionContext {
             ],
             multimodal_handle,
             multimodal_hands_enabled: false,
-            face_sources: FaceSources {
-                eyes_combined,
-                eyes_social: None,
-                face_expressions_tracker,
-            },
             body_source: None,
         }
     }
@@ -495,42 +415,7 @@ impl InteractionContext {
         }
 
         self.multimodal_hands_enabled = false;
-        self.face_sources.eyes_social = None;
-
-        // HTC trackers must not be destroyed or the app will crash
-        if !matches!(
-            self.face_sources.face_expressions_tracker,
-            Some(FaceExpressionsTracker::Htc { .. })
-        ) {
-            self.face_sources.face_expressions_tracker = None;
-        }
-
         self.body_source = None;
-
-        if let Some(config) = &config.face_tracking {
-            if matches!(self.platform, Platform::QuestPro)
-                && matches!(config, FaceTrackingSourcesConfig::PreferFullFaceTracking)
-            {
-                #[cfg(target_os = "android")]
-                {
-                    alvr_system_info::try_get_permission("android.permission.RECORD_AUDIO");
-                    alvr_system_info::try_get_permission("com.oculus.permission.FACE_TRACKING")
-                }
-            }
-
-            if matches!(
-                self.platform,
-                Platform::PicoNeo3 | Platform::Pico4Pro | Platform::Pico4Enterprise
-            ) && matches!(config, FaceTrackingSourcesConfig::PreferFullFaceTracking)
-                && extra_extensions::supports_eye_gaze_interaction(&self.xr_session, self.xr_system)
-            {
-                #[cfg(target_os = "android")]
-                {
-                    alvr_system_info::try_get_permission("android.permission.RECORD_AUDIO");
-                    alvr_system_info::try_get_permission("com.picovr.permission.FACE_TRACKING")
-                }
-            }
-        }
 
         if config.body_tracking.is_some()
             && self.platform.is_quest()
@@ -548,30 +433,6 @@ impl InteractionContext {
             && handle.resume().is_ok()
         {
             self.multimodal_hands_enabled = true;
-        }
-
-        if let Some(config) = &config.face_tracking {
-            // Note: this is actually used by multiple vendors
-            self.face_sources.eyes_social =
-                check_ext_object("EyeTrackerSocial", EyeTrackerSocial::new(&self.xr_session));
-
-            if matches!(config, FaceTrackingSourcesConfig::PreferFullFaceTracking) {
-                if let Some(tracker) = check_ext_object(
-                    "FaceTracker2FB",
-                    FaceTracker2FB::new(self.xr_session.clone(), true, true),
-                ) {
-                    self.face_sources.face_expressions_tracker =
-                        Some(FaceExpressionsTracker::Fb(tracker))
-                } else if let Some(tracker) = check_ext_object(
-                    "FaceTrackerBD",
-                    FaceTrackerBD::new(self.xr_session.clone(), self.xr_system),
-                ) {
-                    self.face_sources.face_expressions_tracker =
-                        Some(FaceExpressionsTracker::Bd(tracker));
-                }
-                // For vive, face trackers are always created at startup regardless of settings, and
-                // also cannot be destroyed early.
-            }
         }
 
         if let Some(config) = &config.body_tracking {
@@ -949,96 +810,6 @@ pub fn update_buttons(
     }
 
     button_entries
-}
-
-pub fn get_face_data(
-    xr_session: &xr::Session<xr::OpenGlEs>,
-    platform: Platform,
-    sources: &FaceSources,
-    stage_reference_space: &xr::Space,
-    view_reference_space: &xr::Space,
-    head_orientation: Quat,
-    time: Duration,
-) -> FaceData {
-    let xr_time = crate::to_xr_time(time);
-    // On the tested PICO 4 Pro, locating gaze in VIEW space returned an identity rotation.
-    // For the PICO models below, use STAGE space and remove the head rotation from the
-    // same sampling time to recover head-local gaze.
-    let pico_eye_gaze_workaround = matches!(
-        platform,
-        Platform::PicoNeo3 | Platform::Pico4Pro | Platform::Pico4Enterprise
-    );
-
-    let eyes_combined = if let Some((action, space)) = &sources.eyes_combined
-        && action
-            .is_active(xr_session, xr::Path::NULL)
-            .unwrap_or(false)
-        && let Ok(location) = space.locate(
-            if pico_eye_gaze_workaround {
-                stage_reference_space
-            } else {
-                view_reference_space
-            },
-            xr_time,
-        )
-        && location
-            .location_flags
-            .contains(xr::SpaceLocationFlags::ORIENTATION_VALID)
-    {
-        let orientation = crate::from_xr_quat(location.pose.orientation);
-
-        Some(if pico_eye_gaze_workaround {
-            head_orientation.inverse() * orientation
-        } else {
-            orientation
-        })
-    } else {
-        None
-    };
-
-    let eyes_social = if let Some(tracker) = &sources.eyes_social
-        && let Ok(gazes) = tracker.get_eye_gazes(view_reference_space, xr_time)
-    {
-        [
-            gazes[0].map(|p| crate::from_xr_quat(p.orientation)),
-            gazes[1].map(|p| crate::from_xr_quat(p.orientation)),
-        ]
-    } else {
-        [None, None]
-    };
-
-    let face_expressions = if let Some(tracker) = &sources.face_expressions_tracker {
-        match tracker {
-            FaceExpressionsTracker::Fb(tracker) => tracker
-                .get_face_expression_weights(xr_time)
-                .ok()
-                .flatten()
-                .map(FaceExpressions::Fb),
-            FaceExpressionsTracker::Bd(face_tracker_bd) => face_tracker_bd
-                .get_facial_simulation_data(xr_time)
-                .ok()
-                .flatten()
-                .map(FaceExpressions::Bd),
-            FaceExpressionsTracker::Htc { eye, lip } => {
-                let eye = eye
-                    .as_ref()
-                    .and_then(|tracker| tracker.get_facial_expressions(xr_time).ok().flatten());
-                let lip = lip
-                    .as_ref()
-                    .and_then(|tracker| tracker.get_facial_expressions(xr_time).ok().flatten());
-
-                Some(FaceExpressions::Htc { eye, lip })
-            }
-        }
-    } else {
-        None
-    };
-
-    FaceData {
-        eyes_combined,
-        eyes_social,
-        face_expressions,
-    }
 }
 
 pub fn get_body_skeleton(

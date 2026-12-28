@@ -2,7 +2,7 @@ use alvr_common::{
     AlvrFoveatedEncodingParams, BodySkeleton, ConnectionState, DeviceMotion, LogSeverity, Pose,
     ViewParams,
     anyhow::{Error, Result},
-    glam::{Quat, UVec2, Vec2},
+    glam::{UVec2, Vec2},
     semver::Version,
 };
 use alvr_session::{CodecType, PerformanceLevel, SessionConfig, Settings};
@@ -205,32 +205,11 @@ pub enum ClientControlPacket {
     ReservedBuffer(Vec<u8>),
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub enum FaceExpressions {
-    Fb(Vec<f32>), // 70 values
-    Bd(Vec<f32>), // 52 values
-    Htc {
-        eye: Option<Vec<f32>>, // 14 values
-        lip: Option<Vec<f32>>, // 37 values
-    },
-}
-
-#[derive(Serialize, Deserialize, Clone, Default, Debug)]
-pub struct FaceData {
-    /// Can be used for foveated eye tracking
-    pub eyes_combined: Option<Quat>,
-    // Should be used only for social presence
-    pub eyes_social: [Option<Quat>; 2],
-
-    pub face_expressions: Option<FaceExpressions>,
-}
-
 #[derive(Serialize, Deserialize)]
 pub struct TrackingData {
     pub poll_timestamp: Duration,
     pub device_motions: Vec<(u64, DeviceMotion)>,
     pub hand_skeletons: [Option<[Pose; 26]>; 2],
-    pub face: FaceData,
     pub body: Option<BodySkeleton>,
 }
 

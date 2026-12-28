@@ -1,9 +1,7 @@
 mod body;
-mod face;
 mod vmc;
 
 pub use body::*;
-pub use face::*;
 pub use vmc::*;
 
 use crate::{
@@ -50,7 +48,6 @@ pub struct TrackingManager {
     inverse_recentering_origin: Pose, // client's reference space
     device_motions_history: HashMap<u64, VecDeque<(Duration, DeviceMotion)>>,
     hand_skeletons_history: [VecDeque<(Duration, [Pose; 26])>; 2],
-    combined_eye_gaze_history: VecDeque<(Duration, Option<Quat>)>,
     max_history_size: usize,
 }
 
@@ -61,7 +58,6 @@ impl TrackingManager {
             inverse_recentering_origin: Pose::IDENTITY,
             device_motions_history: HashMap::new(),
             hand_skeletons_history: [VecDeque::new(), VecDeque::new()],
-            combined_eye_gaze_history: VecDeque::new(),
             max_history_size,
         }
     }
@@ -299,21 +295,6 @@ impl TrackingManager {
             .map(|(_, skeleton)| skeleton)
     }
 
-    pub fn report_combined_eye_gaze(&mut self, timestamp: Duration, gaze: Option<Quat>) {
-        self.combined_eye_gaze_history.push_back((timestamp, gaze));
-
-        if self.combined_eye_gaze_history.len() > self.max_history_size {
-            self.combined_eye_gaze_history.pop_front();
-        }
-    }
-
-    pub fn get_combined_eye_gaze(&self, sample_timestamp: Duration) -> Option<Quat> {
-        self.combined_eye_gaze_history
-            .iter()
-            .find(|(timestamp, _)| *timestamp == sample_timestamp)
-            .and_then(|(_, gaze)| *gaze)
-    }
-
     pub fn unrecenter_view_params(&self, view_params: &mut [ViewParams; 2]) {
         for params in view_params {
             params.pose = self.inverse_recentering_origin.inverse() * params.pose;
@@ -431,15 +412,6 @@ pub fn tracking_loop(
     mut tracking_receiver: StreamReceiver<TrackingData>,
     is_streaming: impl Fn() -> bool,
 ) {
-    let mut face_tracking_sink = initial_settings
-        .headset
-        .face_tracking
-        .into_option()
-        .and_then(|config| config.sink.social_presence.into_option())
-        .and_then(|config| {
-            FaceTrackingSink::new(config, initial_settings.connection.osc_local_port).ok()
-        });
-
     let mut body_tracking_sink = initial_settings
         .headset
         .body_tracking
@@ -583,12 +555,6 @@ pub fn tracking_loop(
                 }
             }
 
-            tracking_manager_lock.report_combined_eye_gaze(timestamp, tracking.face.eyes_combined);
-
-            if let Some(sink) = &mut face_tracking_sink {
-                sink.send_tracking(&tracking.face);
-            }
-
             if session_manager_lock.settings().extra.logging.log_tracking {
                 let device_motions = device_motion_keys
                     .iter()
@@ -605,7 +571,6 @@ pub fn tracking_loop(
                 alvr_events::send_event(EventType::Tracking(Box::new(TrackingEvent {
                     device_motions,
                     hand_skeletons: tracking.hand_skeletons,
-                    face: tracking.face,
                 })))
             }
         };

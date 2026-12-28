@@ -18,7 +18,7 @@ use alvr_graphics::{
     GraphicsContext, HandData, LobbyRenderer, LobbyViewParams, SDR_FORMAT_GL, StreamRenderer,
     StreamViewParams,
 };
-use alvr_packets::{ButtonEntry, ButtonValue, FaceData, TrackingData};
+use alvr_packets::{ButtonEntry, ButtonValue, TrackingData};
 use alvr_session::{CodecType, MediacodecPropType, MediacodecProperty};
 use std::{
     cell::RefCell,
@@ -437,15 +437,12 @@ pub extern "C" fn alvr_send_view_params(view_params: *const AlvrViewParams) {
 /// hand_skeleton:
 /// * outer ptr: array of 2 (can be null);
 /// * inner ptr: array of 26 (can be null if hand is absent)
-///
-/// combined_eye_gaze: can be null if eye gaze is absent
 #[unsafe(no_mangle)]
 pub extern "C" fn alvr_send_tracking(
     poll_timestamp_ns: u64,
     device_motions: *const AlvrDeviceMotion,
     device_motions_count: u64,
     hand_skeletons: *const *const AlvrPose,
-    combined_eye_gaze: *const AlvrQuat,
 ) {
     let mut raw_motions = vec![AlvrDeviceMotion::default(); device_motions_count as _];
     unsafe {
@@ -497,21 +494,11 @@ pub extern "C" fn alvr_send_tracking(
         [None, None]
     };
 
-    let eyes_combined = if !combined_eye_gaze.is_null() {
-        Some(alvr_common::from_capi_quat(unsafe { &*combined_eye_gaze }))
-    } else {
-        None
-    };
-
     if let Some(context) = &*CLIENT_CORE_CONTEXT.lock() {
         context.send_tracking(TrackingData {
             poll_timestamp: Duration::from_nanos(poll_timestamp_ns),
             device_motions,
             hand_skeletons,
-            face: FaceData {
-                eyes_combined,
-                ..Default::default()
-            },
             body: None,
         });
     }

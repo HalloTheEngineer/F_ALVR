@@ -6,7 +6,7 @@ use crate::{
     logging_backend, tracking::HandType,
 };
 use alvr_common::{
-    AlvrCodecType, AlvrFoveatedEncodingParams, AlvrPose, AlvrQuat, AlvrViewParams, log,
+    AlvrCodecType, AlvrFoveatedEncodingParams, AlvrPose, AlvrViewParams, log,
     parking_lot::{Mutex, RwLock},
 };
 use alvr_packets::{ButtonEntry, ButtonValue, Haptics};
@@ -384,23 +384,6 @@ pub unsafe extern "C" fn alvr_get_hand_skeleton(
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn alvr_get_combined_eye_gaze(
-    sample_timestamp_ns: u64,
-    out_gaze: *mut AlvrQuat,
-) -> bool {
-    if let Some(context) = &*SERVER_CORE_CONTEXT.read()
-        && let Some(gaze) = context.get_combined_eye_gaze(Duration::from_nanos(sample_timestamp_ns))
-    {
-        unsafe { *out_gaze = alvr_common::to_capi_quat(&gaze) };
-        true
-    } else {
-        false
-    }
-}
-
-/// Call with null out_entries to get the buffer length
-/// call with non-null out_entries to get the buttons and advanced the internal queue
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn alvr_get_buttons(out_entries: *mut AlvrButtonEntry) -> u64 {
     let entries_count = BUTTONS_QUEUE.lock().front().map_or(0, |e| e.len()) as u64;

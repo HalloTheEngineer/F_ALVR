@@ -593,16 +593,6 @@ fn stream_input_loop(
             device_motions.push((*DETACHED_CONTROLLER_RIGHT_ID, detached_controller));
         }
 
-        let face = interaction::get_face_data(
-            &xr_session,
-            core_ctx.platform(),
-            &int_ctx.face_sources,
-            stage_reference_space,
-            view_reference_space,
-            head_motion.pose.orientation,
-            now,
-        );
-
         let body = int_ctx
             .body_source
             .as_ref()
@@ -626,7 +616,6 @@ fn stream_input_loop(
                 left_hand_data.skeleton_joints,
                 right_hand_data.skeleton_joints,
             ],
-            face,
             body,
         });
 

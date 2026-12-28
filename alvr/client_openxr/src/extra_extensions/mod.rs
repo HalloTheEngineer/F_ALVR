@@ -1,20 +1,10 @@
 mod body_tracking_bd;
 mod body_tracking_fb;
-mod eye_gaze_interaction;
-mod eye_tracking_social;
-mod face_tracking2_fb;
-mod facial_simulation_bd;
-mod facial_tracking_htc;
 mod motion_tracking_bd;
 mod multimodal_input;
 
 pub use body_tracking_bd::*;
 pub use body_tracking_fb::*;
-pub use eye_gaze_interaction::*;
-pub use eye_tracking_social::*;
-pub use face_tracking2_fb::*;
-pub use facial_simulation_bd::*;
-pub use facial_tracking_htc::*;
 pub use motion_tracking_bd::*;
 pub use multimodal_input::*;
 

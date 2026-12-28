@@ -696,39 +696,6 @@ pub struct PerformanceLevelConfig {
     pub gpu: Switch<PerformanceLevel>,
 }
 
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq)]
-pub enum FaceTrackingSourcesConfig {
-    PreferEyeTrackingOnly,
-    PreferFullFaceTracking,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-pub enum FaceTrackingSocialPresenceSinkConfig {
-    #[schema(strings(display_name = "VRChat Eye OSC"))]
-    VrchatEyeOsc { port: u16 },
-    #[schema(strings(display_name = "VRCFaceTracking"))]
-    VrcFaceTracking,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-pub struct FaceTrackingSinkConfig {
-    #[schema(strings(help = "Forward eye and face tracking to another application"))]
-    pub social_presence: Switch<FaceTrackingSocialPresenceSinkConfig>,
-    #[schema(strings(
-        display_name = "Eye-tracked foveated encoding",
-        help = "Move the foveation center using eye tracking. Requires Video > Foveated encoding."
-    ))]
-    #[schema(flag = "steamvr-restart")]
-    pub eye_tracked_foveated_encoding: bool,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone)]
-#[schema(collapsible)]
-pub struct FaceTrackingConfig {
-    pub sources: FaceTrackingSourcesConfig,
-    pub sink: FaceTrackingSinkConfig,
-}
-
 #[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Default)]
 pub struct BodyTrackingMetaConfig {
     pub prefer_full_body: bool,
@@ -1087,8 +1054,6 @@ This is mainly for Quest headsets, mileage may vary on other devices."#
 
     #[schema(flag = "steamvr-restart")]
     pub enable_vive_tracker_proxy: bool,
-
-    pub face_tracking: Switch<FaceTrackingConfig>,
 
     #[schema(flag = "steamvr-restart")]
     #[schema(strings(
@@ -1700,29 +1665,6 @@ pub fn session_settings_default() -> SettingsDefault {
             extra_openvr_props: default_custom_openvr_props.clone(),
             tracking_ref_only: false,
             enable_vive_tracker_proxy: false,
-            face_tracking: SwitchDefault {
-                enabled: false,
-                content: FaceTrackingConfigDefault {
-                    gui_collapsed: true,
-                    sources: FaceTrackingSourcesConfigDefault {
-                        variant: FaceTrackingSourcesConfigDefaultVariant::PreferFullFaceTracking,
-                    },
-                    sink: FaceTrackingSinkConfigDefault {
-                        social_presence: SwitchDefault {
-                            enabled: true,
-                            content: FaceTrackingSocialPresenceSinkConfigDefault {
-                                VrchatEyeOsc:
-                                    FaceTrackingSocialPresenceSinkConfigVrchatEyeOscDefault {
-                                        port: 9000,
-                                    },
-                                variant:
-                                    FaceTrackingSocialPresenceSinkConfigDefaultVariant::VrchatEyeOsc,
-                            },
-                        },
-                        eye_tracked_foveated_encoding: false,
-                    },
-                },
-            },
             multimodal_tracking: SwitchDefault {
                 enabled: false,
                 content: MultimodalTrackingDefault {

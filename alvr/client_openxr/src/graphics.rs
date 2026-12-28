@@ -1,7 +1,6 @@
 use alvr_common::glam::UVec2;
 use alvr_graphics::GraphicsContext;
 use openxr as xr;
-use std::ptr;
 
 #[allow(unused)]
 pub fn session_create_info(ctx: &GraphicsContext) -> xr::opengles::SessionCreateInfo {

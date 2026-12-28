@@ -200,13 +200,8 @@ pub fn entry_point() {
         // them the runtime does not set up the corresponding trackers.
         selected_exts.bd_body_tracking = true;
         selected_exts.bd_controller_interaction = true;
-        selected_exts.bd_facial_simulation = true;
-        selected_exts.ext_eye_gaze_interaction = true;
         selected_exts.ext_hand_tracking = true;
         selected_exts.fb_body_tracking = true;
-        selected_exts.fb_eye_tracking_social = true;
-        selected_exts.fb_face_tracking2 = true;
-        selected_exts.htc_facial_tracking = true;
     }
     selected_exts.ext_local_floor = true;
     selected_exts.ext_performance_settings = true;
@@ -349,20 +344,7 @@ pub fn entry_point() {
             }
             #[cfg(target_os = "android")]
             {
-                let mut permissions = vec![];
-
-                // Eye-tracking permission is needed for gaze input in InteractionContext.
-                if extra_extensions::supports_eye_gaze_interaction(&xr_session, xr_system) {
-                    match platform {
-                        Platform::QuestPro => {
-                            permissions.push("com.oculus.permission.EYE_TRACKING");
-                        }
-                        Platform::PicoNeo3 | Platform::Pico4Pro | Platform::Pico4Enterprise => {
-                            permissions.push("com.picovr.permission.EYE_TRACKING");
-                        }
-                        _ => {}
-                    }
-                }
+                let permissions = vec![];
 
                 permissions
             }
@@ -399,7 +381,6 @@ pub fn entry_point() {
             None
         };
         let lobby_interaction_sources = InteractionSourcesConfig {
-            face_tracking: None,
             body_tracking: lobby_body_tracking_config,
             prefers_multimodal_input: true,
         };
