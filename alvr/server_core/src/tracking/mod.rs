@@ -19,6 +19,12 @@ use std::{
 
 const DEG_TO_RAD: f32 = PI / 180.0;
 
+// Minimum time between two tracking events handed to the driver. Every event submits three poses
+// to SteamVR, and packets can arrive at several hundred hertz, far above the rate SteamVR consumes
+// them. Skipping a submit only delays the newest pose by this interval (at most a few ms) while
+// every sample still lands in the tracking history and is used for extrapolation.
+const MIN_TRACKING_EVENT_INTERVAL: Duration = Duration::from_micros(3_000);
+
 // todo: Move this struct to Settings and use it for every tracked device
 #[derive(Default)]
 struct MotionConfig {
@@ -91,35 +97,33 @@ impl TrackingManager {
         timestamp: Duration,
         device_motions: &[(u64, DeviceMotion)],
     ) {
-        let mut device_motion_configs = HashMap::new();
-        device_motion_configs.insert(*inp::HEAD_ID, MotionConfig::default());
-
-        if let Switch::Enabled(controllers) = &headset_config.controllers {
-            device_motion_configs.insert(
-                *inp::HAND_LEFT_ID,
-                MotionConfig {
-                    pose_offset: Pose::IDENTITY,
-                    linear_velocity_cutoff: controllers.linear_velocity_cutoff,
-                    angular_velocity_cutoff: controllers.angular_velocity_cutoff * DEG_TO_RAD,
-                },
-            );
-
-            device_motion_configs.insert(
-                *inp::HAND_RIGHT_ID,
-                MotionConfig {
-                    pose_offset: Pose::IDENTITY,
-                    linear_velocity_cutoff: controllers.linear_velocity_cutoff,
-                    angular_velocity_cutoff: controllers.angular_velocity_cutoff * DEG_TO_RAD,
-                },
-            );
-        }
+        // Only three devices are tracked, so avoid building (and hashing into) a map on every
+        // packet. This runs up to several hundred times per second.
+        let head_config = MotionConfig::default();
+        let controller_config = if let Switch::Enabled(controllers) = &headset_config.controllers {
+            Some(MotionConfig {
+                pose_offset: Pose::IDENTITY,
+                linear_velocity_cutoff: controllers.linear_velocity_cutoff,
+                angular_velocity_cutoff: controllers.angular_velocity_cutoff * DEG_TO_RAD,
+            })
+        } else {
+            None
+        };
 
         for &(device_id, mut motion) in device_motions {
             if device_id == *inp::HEAD_ID {
                 self.last_head_pose = motion.pose;
             }
 
-            if let Some(config) = device_motion_configs.get(&device_id) {
+            let motion_config = if device_id == *inp::HEAD_ID {
+                Some(&head_config)
+            } else if device_id == *inp::HAND_LEFT_ID || device_id == *inp::HAND_RIGHT_ID {
+                controller_config.as_ref()
+            } else {
+                None
+            };
+
+            if let Some(config) = motion_config {
                 motion = self.recenter_motion(motion);
 
                 motion.pose = motion.pose * config.pose_offset;
@@ -351,6 +355,7 @@ pub fn tracking_loop(
     is_streaming: impl Fn() -> bool,
 ) {
     let mut last_resistance_haptic_instant: [Option<Instant>; 2] = [None, None];
+    let mut last_tracking_event_instant: Option<Instant> = None;
 
     while is_streaming() {
         let data = match tracking_receiver.recv(STREAMING_RECV_TIMEOUT) {
@@ -368,17 +373,10 @@ pub fn tracking_loop(
             stats.report_tracking_received(timestamp);
         }
 
-        let device_motion_keys;
         {
             let mut tracking_manager_lock = ctx.tracking_manager.write();
             let session_manager_lock = SESSION_MANAGER.read();
             let headset_config = &session_manager_lock.settings().headset;
-
-            device_motion_keys = tracking
-                .device_motions
-                .iter()
-                .map(|(id, _)| *id)
-                .collect::<Vec<_>>();
 
             let velocity_multiplier = session_manager_lock.settings().extra.velocities_multiplier;
             tracking.device_motions.iter_mut().for_each(|(_, motion)| {
@@ -449,9 +447,10 @@ pub fn tracking_loop(
             }
 
             if session_manager_lock.settings().extra.logging.log_tracking {
-                let device_motions = device_motion_keys
+                let device_motions = tracking
+                    .device_motions
                     .iter()
-                    .filter_map(move |id| {
+                    .filter_map(|(id, _)| {
                         Some((
                             (*DEVICE_ID_TO_PATH.get(id)?).into(),
                             tracking_manager_lock
@@ -467,11 +466,17 @@ pub fn tracking_loop(
             }
         };
 
-        ctx.events_sender
-            .send(ServerCoreEvent::Tracking {
-                poll_timestamp: tracking.poll_timestamp,
-            })
-            .ok();
+        let now = Instant::now();
+        if last_tracking_event_instant
+            .is_none_or(|last| now.saturating_duration_since(last) >= MIN_TRACKING_EVENT_INTERVAL)
+        {
+            last_tracking_event_instant = Some(now);
+            ctx.events_sender
+                .send(ServerCoreEvent::Tracking {
+                    poll_timestamp: tracking.poll_timestamp,
+                })
+                .ok();
+        }
     }
 }
 
