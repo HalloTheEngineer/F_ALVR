@@ -290,52 +290,6 @@ pub fn build_launcher(profile: Profile, reproducible: bool) {
     .unwrap();
 }
 
-fn build_android_lib_impl(dir_name: &str, profile: Profile, link_stdcpp: bool, all_targets: bool) {
-    let sh = Shell::new().unwrap();
-
-    let mut ndk_flags = vec!["--no-strip", "-p", "28", "-t", "arm64-v8a"];
-
-    if all_targets {
-        ndk_flags.extend(["-t", "armeabi-v7a", "-t", "x86_64", "-t", "x86"]);
-    }
-
-    let mut rust_flags = vec![];
-    match profile {
-        Profile::Distribution => {
-            rust_flags.push("--profile");
-            rust_flags.push("distribution")
-        }
-        Profile::Release => rust_flags.push("--release"),
-        Profile::Debug => (),
-    }
-    if !link_stdcpp {
-        rust_flags.push("--no-default-features");
-    }
-    let rust_flags_ref = &rust_flags;
-
-    let build_dir = afs::build_dir().join(format!("alvr_{dir_name}"));
-    sh.create_dir(&build_dir).unwrap();
-
-    let _push_guard = sh.push_dir(afs::crate_dir(dir_name));
-    cmd!(
-        sh,
-        "cargo ndk {ndk_flags...} -o {build_dir} build {rust_flags_ref...}"
-    )
-    .run()
-    .unwrap();
-
-    let out = build_dir.join(format!("alvr_{dir_name}.h"));
-    cmd!(sh, "cbindgen --output {out}").run().unwrap();
-}
-
-pub fn build_android_client_core_lib(profile: Profile, link_stdcpp: bool, all_targets: bool) {
-    build_android_lib_impl("client_core", profile, link_stdcpp, all_targets)
-}
-
-pub fn build_android_client_openxr_lib(profile: Profile, link_stdcpp: bool) {
-    build_android_lib_impl("client_openxr", profile, link_stdcpp, false)
-}
-
 pub fn build_android_client(profile: Profile) {
     let sh = Shell::new().unwrap();
 

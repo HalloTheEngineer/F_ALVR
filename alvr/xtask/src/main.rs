@@ -28,8 +28,6 @@ SUBCOMMANDS:
     build-launcher      Build launcher, then copy binaries to build folder
     build-server-lib    Build a C-ABI ALVR server library and header
     build-client        Build client, then copy binaries to build folder
-    build-client-lib    Build a C-ABI ALVR client library and header
-    build-client-xr-lib Build a C-ABI ALVR OpenXR entry point client library and header
     run-streamer        Build streamer and then open the dashboard
     run-launcher        Build launcher and then open it
     format              Autoformat all code
@@ -37,7 +35,6 @@ SUBCOMMANDS:
     package-streamer    Build streamer with distribution profile, make archive
     package-launcher    Build launcher with distribution profile, make archive
     package-client      Build client with distribution profile
-    package-client-lib  Build client library then zip it
     clean               Removes all build artifacts and dependencies
     bump                Bump streamer and client package versions
     clippy              Show warnings for selected clippy lints
@@ -53,13 +50,12 @@ FLAGS:
     --nightly           Append nightly tag to versions. For bump subcommand
     --no-rebuild        Do not rebuild the streamer with run-streamer
     --ci                Do some CI related tweaks. Depends on the other flags and subcommand
-    --no-stdcpp         Disable linking to libc++_shared with build-client-lib
     --all-targets       For prepare-deps and build-client-lib subcommand, will build for all android supported ABI targets
     --meta-store        For package-client subcommand, build for Meta Store
     --pico-store        For package-client subcommand, build for Pico Store
 
 ARGS:
-    --platform <NAME>   Can be one of: windows, linux, macos, android. Can be omitted
+    --platform <NAME>   Can be one of: windows, linux, android. Can be omitted
     --version <VERSION> Specify version to set with the bump-versions subcommand
     --root <PATH>       Installation root. By default no root is set and paths are calculated using
                         relative paths, which requires conforming to FHS on Linux
@@ -68,7 +64,6 @@ ARGS:
 enum BuildPlatform {
     Windows,
     Linux,
-    Macos,
     Android,
 }
 
@@ -182,14 +177,12 @@ fn main() {
         let for_ci = args.contains("--ci");
         let keep_config = args.contains("--keep-config");
         let is_debug = args.contains("--debug");
-        let link_stdcpp = !args.contains("--no-stdcpp");
         let all_targets = args.contains("--all-targets");
 
         let platform: Option<String> = args.opt_value_from_str("--platform").unwrap();
         let platform = platform.as_deref().map(|platform| match platform {
             "windows" => BuildPlatform::Windows,
             "linux" => BuildPlatform::Linux,
-            "macos" => BuildPlatform::Macos,
             "android" => BuildPlatform::Android,
             _ => print_help_and_exit("Unrecognized platform"),
         });
@@ -240,12 +233,6 @@ fn main() {
                     };
                     build::build_android_client(client_profile)
                 }
-                "build-client-lib" => {
-                    build::build_android_client_core_lib(profile, link_stdcpp, all_targets)
-                }
-                "build-client-xr-lib" => {
-                    build::build_android_client_openxr_lib(profile, link_stdcpp)
-                }
                 "run-streamer" => {
                     if !no_rebuild {
                         build::build_streamer(profile, gpl, None, false, keep_config);
@@ -263,7 +250,6 @@ fn main() {
                 }
                 "package-launcher" => packaging::package_launcher(),
                 "package-client" => packaging::package_client_openxr(package_flavor, for_ci),
-                "package-client-lib" => packaging::package_client_lib(link_stdcpp, all_targets),
                 "format" => format::format(),
                 "check-format" => format::check_format(),
                 "clean" => clean(),

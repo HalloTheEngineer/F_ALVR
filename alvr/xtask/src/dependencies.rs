@@ -323,8 +323,6 @@ pub fn build_ffmpeg_linux(enable_nvenc: bool, deps_path: &Path) {
     cmd!(sh, "make install").run().unwrap();
 }
 
-pub fn prepare_macos_deps() {}
-
 pub fn prepare_server_deps(
     platform: Option<BuildPlatform>,
     skip_admin_priv: bool,
@@ -333,15 +331,12 @@ pub fn prepare_server_deps(
     match platform {
         Some(BuildPlatform::Windows) => prepare_windows_deps(skip_admin_priv),
         Some(BuildPlatform::Linux) => prepare_linux_deps(enable_nvenc),
-        Some(BuildPlatform::Macos) => prepare_macos_deps(),
         Some(BuildPlatform::Android) => panic!("Android is not supported"),
         None => {
             if cfg!(windows) {
                 prepare_windows_deps(skip_admin_priv);
             } else if cfg!(target_os = "linux") {
                 prepare_linux_deps(enable_nvenc);
-            } else if cfg!(target_os = "macos") {
-                prepare_macos_deps();
             } else {
                 panic!("Unsupported platform");
             }
@@ -430,9 +425,6 @@ pub fn build_android_deps(
             .unwrap();
     }
     cmd!(sh, "cargo install cbindgen").run().unwrap();
-    cmd!(sh, "cargo install cargo-ndk --version 3.5.4")
-        .run()
-        .unwrap();
     cmd!(
         sh,
         "cargo install --git https://github.com/zarik5/cargo-apk cargo-apk"
