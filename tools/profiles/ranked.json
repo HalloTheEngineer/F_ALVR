@@ -1,6 +1,6 @@
 {
     "name": "ranked",
-    "description": "Beat Saber ranked profile (measured 28 Oct): AV1 native 2144x2240, 120Hz, SustainedHigh, pipeline_frames 1.0, divisor 6, interpolation on, 100 Mbps",
+    "description": "Beat Saber ranked profile (measured 28 Oct, stripped release client): AV1 native 2144x2240, 120Hz, SustainedHigh, pipeline_frames 1.0, divisor 6, interpolation on, 100 Mbps",
     "values": [
         {
             "path": [

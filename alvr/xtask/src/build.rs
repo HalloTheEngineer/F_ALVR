@@ -72,7 +72,6 @@ pub fn build_streamer(
     gpl: bool,
     root: Option<String>,
     reproducible: bool,
-    profiling: bool,
     keep_config: bool,
 ) {
     let sh = Shell::new().unwrap();
@@ -132,19 +131,10 @@ pub fn build_streamer(
             vec![]
         };
 
-        let profiling_flag = if profiling {
-            vec!["--features", "alvr_server_core/trace-performance"]
-        } else {
-            vec![]
-        };
-
         let _push_guard = sh.push_dir(afs::crate_dir("server_openvr"));
-        cmd!(
-            sh,
-            "cargo build {common_flags_ref...} {gpl_flag...} {profiling_flag...}"
-        )
-        .run()
-        .unwrap();
+        cmd!(sh, "cargo build {common_flags_ref...} {gpl_flag...}")
+            .run()
+            .unwrap();
 
         sh.copy_file(
             artifacts_dir.join(afs::dynlib_fname("alvr_server_openvr")),
@@ -366,11 +356,22 @@ pub fn build_android_client(profile: Profile) {
     let build_dir = afs::build_dir().join(ARTIFACT_NAME);
     sh.create_dir(&build_dir).unwrap();
 
+    // Drop the debug info from the shipped library: it is a large part of the APK and only
+    // costs install time and page faults on the headset.
+    let mut rustflags = std::env::var("RUSTFLAGS").unwrap_or_default();
+    if matches!(profile, Profile::Release | Profile::Distribution) {
+        if !rustflags.is_empty() {
+            rustflags.push(' ');
+        }
+        rustflags.push_str("-C strip=debuginfo");
+    }
+
     let _push_guard = sh.push_dir(afs::crate_dir("client_openxr"));
     cmd!(
         sh,
         "cargo apk build --target-dir={target_dir} {flags_ref...}"
     )
+    .env("RUSTFLAGS", rustflags)
     .run()
     .unwrap();
 

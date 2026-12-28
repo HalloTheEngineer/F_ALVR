@@ -48,7 +48,7 @@ FLAGS:
     --keep-config       Preserve the configuration file between rebuilds (session.json)
     --no-nvidia         Disables nVidia support on Linux. For prepare-deps subcommand
     --release           Optimized build with less debug checks. For build subcommands
-    --profiling         Enable Profiling
+    --debug             Build the Android client unoptimised (not for the headset)
     --gpl               Bundle GPL libraries (FFmpeg). Only for Windows
     --nightly           Append nightly tag to versions. For bump subcommand
     --no-rebuild        Do not rebuild the streamer with run-streamer
@@ -176,12 +176,12 @@ fn main() {
         } else {
             Profile::Debug
         };
-        let profiling = args.contains("--profiling");
         let gpl = args.contains("--gpl");
         let is_nightly = args.contains("--nightly");
         let no_rebuild = args.contains("--no-rebuild");
         let for_ci = args.contains("--ci");
         let keep_config = args.contains("--keep-config");
+        let is_debug = args.contains("--debug");
         let link_stdcpp = !args.contains("--no-stdcpp");
         let all_targets = args.contains("--all-targets");
 
@@ -228,12 +228,18 @@ fn main() {
                         );
                     }
                 }
-                "build-streamer" => {
-                    build::build_streamer(profile, gpl, None, false, profiling, keep_config)
-                }
+                "build-streamer" => build::build_streamer(profile, gpl, None, false, keep_config),
                 "build-launcher" => build::build_launcher(profile, false),
                 "build-server-lib" => build::build_server_lib(profile, None, false),
-                "build-client" => build::build_android_client(profile),
+                "build-client" => {
+                    // A debug client is not usable on the headset, so opt in explicitly.
+                    let client_profile = if is_debug {
+                        Profile::Debug
+                    } else {
+                        Profile::Release
+                    };
+                    build::build_android_client(client_profile)
+                }
                 "build-client-lib" => {
                     build::build_android_client_core_lib(profile, link_stdcpp, all_targets)
                 }
@@ -242,7 +248,7 @@ fn main() {
                 }
                 "run-streamer" => {
                     if !no_rebuild {
-                        build::build_streamer(profile, gpl, None, false, profiling, keep_config);
+                        build::build_streamer(profile, gpl, None, false, keep_config);
                     }
                     run_streamer();
                 }
