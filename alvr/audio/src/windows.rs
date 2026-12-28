@@ -1,5 +1,5 @@
 use alvr_common::anyhow::{Result, bail};
-use cpal::{Device, platform::DeviceInner};
+use cpal::Device;
 use rodio::DeviceTrait;
 use windows::{
     Win32::{
@@ -71,11 +71,4 @@ pub fn set_mute_windows_device(device: &Device, mute: bool) -> Result<()> {
     }
 
     Ok(())
-}
-
-pub fn is_same_device(device1: &Device, device2: &Device) -> bool {
-    let DeviceInner::Wasapi(dev1) = device1.as_inner();
-    let DeviceInner::Wasapi(dev2) = device2.as_inner();
-
-    dev1 == dev2
 }

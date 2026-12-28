@@ -181,10 +181,6 @@ impl Layout {
         self.static_resources_dir.join("dashboard")
     }
 
-    pub fn presets_dir(&self) -> PathBuf {
-        self.static_resources_dir.join("presets")
-    }
-
     pub fn session(&self) -> PathBuf {
         self.config_dir.join("session.json")
     }
