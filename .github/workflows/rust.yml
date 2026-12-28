@@ -48,21 +48,6 @@ jobs:
 
       - run: cargo xtask clippy --ci
 
-  check-macos:
-    if: github.event.sender.login != 'pre-commit-ci-lite[bot]'
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-
-      - uses: Swatinem/rust-cache@v2
-
-      # This step currently does nothing on macos, but might in the future
-      # - run: cargo xtask prepare-deps --platform macos
-
-      - run: cargo clippy
-
   check-android:
     if: github.event.sender.login != 'pre-commit-ci-lite[bot]'
     runs-on: ubuntu-latest
@@ -129,7 +114,7 @@ jobs:
       [
         check-windows,
         check-linux,
-        check-macos,
+        
         check-android,
         tests,
         check-licenses,

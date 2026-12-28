@@ -38,7 +38,6 @@ fn main() {
     let platform_subpath = match platform_name.as_str() {
         "windows" => "cpp/platform/win32",
         "linux" => "cpp/platform/linux",
-        "macos" => "cpp/platform/macos",
         _ => panic!(),
     };
 
@@ -47,7 +46,6 @@ fn main() {
         .filter_entry(|entry| {
             entry.file_name() != "tools"
                 && entry.file_name() != "platform"
-                && (platform_name != "macos" || entry.file_name() != "amf")
                 && (platform_name != "linux" || entry.file_name() != "amf")
         });
 
@@ -84,8 +82,6 @@ fn main() {
             .define("_WINSOCKAPI_", None)
             .define("_MBCS", None)
             .define("_MT", None);
-    } else if platform_name == "macos" {
-        build.define("__APPLE__", None);
     }
 
     #[cfg(debug_assertions)]

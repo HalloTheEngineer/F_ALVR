@@ -39,7 +39,6 @@ pub enum Platform {
     VisionOSHeadset,
     WindowsPc,
     LinuxPc,
-    Macos,
     Unknown,
 }
 
@@ -108,7 +107,6 @@ impl Display for Platform {
             Self::VisionOSHeadset => "visionOS Headset",
             Self::WindowsPc => "Windows PC",
             Self::LinuxPc => "Linux PC",
-            Self::Macos => "macOS",
             Self::Unknown => "Unknown",
         };
         write!(f, "{name}")
@@ -167,7 +165,6 @@ pub fn platform(runtime_name: Option<String>, runtime_version: Option<u64>) -> P
             "visionos" => Platform::VisionOSHeadset,
             "windows" => Platform::WindowsPc,
             "linux" => Platform::LinuxPc,
-            "macos" => Platform::Macos,
             _ => Platform::Unknown,
         }
     }
