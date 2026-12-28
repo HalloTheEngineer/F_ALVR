@@ -101,6 +101,21 @@ jobs:
       - name: Run tests
         run: cargo test -p alvr_session
 
+  tuner:
+    if: github.event.sender.login != 'pre-commit-ci-lite[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/tuner
+      - name: Format
+        run: cargo fmt --manifest-path tools/tuner/Cargo.toml --all -- --check
+      - name: Tests
+        run: cargo test --manifest-path tools/tuner/Cargo.toml
+      - name: Clippy
+        run: cargo clippy --manifest-path tools/tuner/Cargo.toml --all-targets -- -D warnings
+
   check-licenses:
     if: github.event.sender.login != 'pre-commit-ci-lite[bot]'
     runs-on: ubuntu-latest
@@ -119,6 +134,7 @@ jobs:
         
         check-android,
         tests,
+        tuner,
         check-licenses,
       ]
     # Run even if some jobs failed, so that formatting issues are still reported
