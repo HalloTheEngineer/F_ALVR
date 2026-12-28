@@ -139,4 +139,5 @@ jobs:
           path: |
             tools/tuner/target/release/alvr_tuner*
             tools/tuner/README.md
+            tools/tuner/GUIDE.md
             tools/tuner/tuner.example.json
