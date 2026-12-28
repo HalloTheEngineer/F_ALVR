@@ -50,7 +50,7 @@ FLAGS:
     --nightly           Append nightly tag to versions. For bump subcommand
     --no-rebuild        Do not rebuild the streamer with run-streamer
     --ci                Do some CI related tweaks. Depends on the other flags and subcommand
-    --all-targets       For prepare-deps and build-client-lib subcommand, will build for all android supported ABI targets
+    --all-targets       For prepare-deps subcommand, build client dependencies for all android ABIs
     --meta-store        For package-client subcommand, build for Meta Store
     --pico-store        For package-client subcommand, build for Pico Store
 
