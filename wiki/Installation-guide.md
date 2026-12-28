@@ -20,25 +20,6 @@ Launcher will allow you to manage old, current and new installations of ALVR str
 
 For any problem visit the [Troubleshooting page](https://github.com/alvr-org/ALVR/wiki/Troubleshooting).
 
-## Microphone Setup on Windows
-
-To use your microphone in ALVR on Windows you need to install **Virtual Audio Cable** (or equivalent software). However if Virtual Audio Cable is already installed but not working with ALVR **or if you encounter any issues**, it's worth following these steps to reinstall and configure it properly.
-
-### **1. Install or Reinstall Virtual Audio Cable**
-1. **Download** the latest Lite version of [Virtual Audio Cable](https://software.muzychenko.net/freeware/vac470lite.zip).
-2. **Extract** the ZIP archive.
-3. Open the extracted folder and run **"setup64.exe"** as administrator.
-
-### **2. Configure Windows Sound Settings**
-1. **Open** Windows Sound Settings (`Win + I` → "Sound").
-2. **Under Output Devices**:
-   - **Do not set any "Virtual Audio Cable" as the default output**, or you’ll hear yourself. Select your headphone or whatever you're using.
-
-### **3. Configure ALVR**
-1. **Open ALVR** and go to **Settings**.
-2. Set **Headset Speaker** → **System Default**.
-3. Set **Headset Microphone** → **Automatic** or **Virtual Audio Cable**.
-
 ## Advanced installation
 
 ### Installing app using Sidequest

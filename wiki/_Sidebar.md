@@ -2,8 +2,6 @@
 
 * [Installation guide](https://github.com/alvr-org/ALVR/wiki/Installation-guide)
 
-* [Hand tracking controller bindings](https://github.com/alvr-org/ALVR/wiki/Hand-tracking-controller-bindings)
-
 * [Other resources](https://github.com/alvr-org/ALVR/wiki/Other-resources)
 
 ***
@@ -45,5 +43,3 @@
 * [Building From Source](https://github.com/alvr-org/ALVR/wiki/Building-From-Source)
 
 * [How ALVR works](https://github.com/alvr-org/ALVR/wiki/How-ALVR-works)
-
-* [Real time video upscaling experiments](https://github.com/alvr-org/ALVR/wiki/Real-time-video-upscaling-experiments)

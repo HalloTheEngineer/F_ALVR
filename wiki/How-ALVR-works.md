@@ -308,7 +308,7 @@ h264 and HEVC codecs compression works on the assumption that consecutive frames
 
 ## Audio
 
-Game audio is captured on the PC and sent to the client, and microphone audio is captured on the client and sent to the PC. Windows and Linux implementation once again differ. On Windows, game audio is captured from a loopback device; microphone is is sent to virtual audio cable software to expose audio data from a (virtual) input device. On Linux the microphone does not work out-of-the-box, but there is a bash script available for creating and plugging into pipewire audio devices.
+Game audio is captured on the PC and sent to the client. The Windows and Linux implementations differ: on Windows the audio is captured from a loopback device, on Linux it is captured from a PipeWire output.
 
 Unlike for video, audio is sent as a raw PCM waveform and new packets do not rely on old packets. But packet losses may still cause popping, which happens when there is a sudden jump in the waveform. To mitigate this, when ALVR detects a packet loss (or a buffer overflow or underflow) it will render a fadeout or cross-fade.
 
