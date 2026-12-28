@@ -3,32 +3,24 @@ use alvr_common::{
     AlvrFoveatedEncodingParams, ViewParams,
     glam::{Mat4, UVec2, Vec2, Vec3, Vec4},
 };
-use alvr_session::UpscalingConfig;
 use std::{cell::Cell, ffi::c_void, iter, mem, rc::Rc};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingResource, BindingType, Buffer, BufferBindingType,
     BufferDescriptor, BufferUsages, Color, ColorTargetState, ColorWrites, FragmentState, LoadOp,
     PipelineCompilationOptions, PipelineLayoutDescriptor, PrimitiveState, PrimitiveTopology,
-    RenderPass, RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline,
-    RenderPipelineDescriptor, SamplerBindingType, SamplerDescriptor, ShaderStages, StoreOp,
-    TextureSampleType, TextureView, TextureViewDescriptor, TextureViewDimension, VertexState,
-    include_wgsl,
+    RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor,
+    SamplerBindingType, SamplerDescriptor, ShaderStages, StoreOp, TextureSampleType, TextureView,
+    TextureViewDescriptor, TextureViewDimension, VertexState, include_wgsl,
 };
 
-const FLOAT_SIZE: u32 = mem::size_of::<f32>() as u32;
 const U32_SIZE: u32 = mem::size_of::<u32>() as u32;
-const VEC4_SIZE: u32 = mem::size_of::<Vec4>() as u32;
 const TRANSFORM_SIZE: u32 = mem::size_of::<Mat4>() as u32;
 
 const TRANSFORM_CONST_OFFSET: u32 = 0;
 const VIEW_INDEX_CONST_OFFSET: u32 = TRANSFORM_SIZE;
-const PASSTHROUGH_MODE_OFFSET: u32 = VIEW_INDEX_CONST_OFFSET + U32_SIZE;
-const ALPHA_CONST_OFFSET: u32 = PASSTHROUGH_MODE_OFFSET + U32_SIZE;
-const CK_CHANNEL0_CONST_OFFSET: u32 = ALPHA_CONST_OFFSET + FLOAT_SIZE + U32_SIZE;
-const CK_CHANNEL1_CONST_OFFSET: u32 = CK_CHANNEL0_CONST_OFFSET + VEC4_SIZE;
-const CK_CHANNEL2_CONST_OFFSET: u32 = CK_CHANNEL1_CONST_OFFSET + VEC4_SIZE;
-const IMMEDIATE_SIZE: u32 = CK_CHANNEL2_CONST_OFFSET + VEC4_SIZE;
+// view_idx plus three words of padding to keep the immediate block 16 byte aligned
+const IMMEDIATE_SIZE: u32 = VIEW_INDEX_CONST_OFFSET + 4 * U32_SIZE;
 const FOVEATION_EYE_UNIFORM_VEC4_COUNT: usize = 5;
 const FOVEATION_UNIFORM_VEC4_COUNT: usize = 1 + FOVEATION_EYE_UNIFORM_VEC4_COUNT * 2;
 const FOVEATION_UNIFORM_SIZE: usize = FOVEATION_UNIFORM_VEC4_COUNT * mem::size_of::<Vec4>();
@@ -72,7 +64,6 @@ impl StreamRenderer {
         enable_srgb_correction: bool,
         fix_limited_range: bool,
         encoding_gamma: f32,
-        upscaling: Option<UpscalingConfig>,
     ) -> Self {
         let device = &context.device;
 
@@ -149,21 +140,6 @@ impl StreamRenderer {
         if foveated_encoding.is_none() {
             debug_assert_eq!(staging_resolution, base_view_resolution);
         }
-
-        if let Some(upscaling) = upscaling {
-            constants.extend([
-                ("ENABLE_UPSCALING", true.into()),
-                (
-                    "UPSCALE_USE_EDGE_DIRECTION",
-                    upscaling.edge_direction.into(),
-                ),
-                (
-                    "UPSCALE_EDGE_THRESHOLD",
-                    (upscaling.edge_threshold / 255.0).into(),
-                ),
-                ("UPSCALE_EDGE_SHARPNESS", upscaling.edge_sharpness.into()),
-            ]);
-        };
 
         let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
             label: None,
@@ -452,15 +428,4 @@ fn foveation_uniform_bytes(
     }
 
     bytes
-}
-
-pub fn compute_target_view_resolution(
-    resolution: UVec2,
-    upscaling: &Option<UpscalingConfig>,
-) -> UVec2 {
-    let mut target_resolution = resolution.as_vec2();
-    if let Some(upscaling) = upscaling {
-        target_resolution *= upscaling.upscale_factor;
-    }
-    target_resolution.as_uvec2()
 }

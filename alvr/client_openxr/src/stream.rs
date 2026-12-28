@@ -17,8 +17,7 @@ use alvr_common::{
 use alvr_graphics::{GraphicsContext, StreamRenderer, StreamViewParams};
 use alvr_packets::{ClientStreamConfig, RealTimeConfig, TrackingData};
 use alvr_session::{
-    ClientsideFoveationConfig, ClientsideFoveationMode, ClientsidePostProcessingConfig, CodecType,
-    MediacodecProperty, UpscalingConfig,
+    ClientsideFoveationConfig, ClientsideFoveationMode, CodecType, MediacodecProperty,
 };
 use alvr_system_info::Platform;
 use openxr as xr;
@@ -42,8 +41,6 @@ pub struct ParsedStreamConfig {
     pub enable_hdr: bool,
     pub foveated_encoding_config: Option<AlvrFoveatedEncodingParams>,
     pub clientside_foveation_config: Option<ClientsideFoveationConfig>,
-    pub clientside_post_processing: Option<ClientsidePostProcessingConfig>,
-    pub upscaling: Option<UpscalingConfig>,
     pub force_software_decoder: bool,
     pub max_buffering_frames: f32,
     pub buffering_history_weight: f32,
@@ -66,13 +63,6 @@ impl ParsedStreamConfig {
                 .clientside_foveation
                 .as_option()
                 .cloned(),
-            clientside_post_processing: config
-                .settings
-                .video
-                .clientside_post_processing
-                .as_option()
-                .cloned(),
-            upscaling: config.settings.video.upscaling.as_option().cloned(),
             force_software_decoder: config.settings.video.force_software_decoder,
             max_buffering_frames: config.settings.video.max_buffering_frames,
             buffering_history_weight: config.settings.video.buffering_history_weight,
@@ -148,10 +138,7 @@ impl StreamContext {
             None
         };
 
-        let target_view_resolution = alvr_graphics::compute_target_view_resolution(
-            config.view_resolution,
-            &config.upscaling,
-        );
+        let target_view_resolution = config.view_resolution;
         let format = graphics::swapchain_format(&gfx_ctx, &xr_session, config.enable_hdr);
 
         let swapchains = [
@@ -197,7 +184,6 @@ impl StreamContext {
             // TODO: Find a driver heuristic for the limited range bug instead?
             core_ctx.platform() != Platform::SamsungGalaxyXR && !config.enable_hdr,
             config.encoding_gamma,
-            config.upscaling.clone(),
         );
 
         {
@@ -337,8 +323,6 @@ impl StreamContext {
             self.input_poll_divisor
                 .store(divisor.max(1), Ordering::Relaxed);
         }
-
-        self.config.clientside_post_processing = config.clientside_post_processing.clone();
     }
 
     pub fn render(
@@ -474,13 +458,6 @@ impl StreamContext {
             },
         };
 
-        let clientside_post_processing = self
-            .xr_session
-            .instance()
-            .exts()
-            .fb_composition_layer_settings
-            .and(self.config.clientside_post_processing.clone());
-
         let layer = ProjectionLayerBuilder::new(
             &self.stage_reference_space,
             [
@@ -503,7 +480,6 @@ impl StreamContext {
                             .image_rect(rect),
                     ),
             ],
-            clientside_post_processing,
         );
 
         (layer, openxr_display_time)

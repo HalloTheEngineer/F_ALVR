@@ -215,7 +215,6 @@ impl Lobby {
                             .image_rect(rect),
                     ),
             ],
-            None,
         )
     }
 }

@@ -341,7 +341,6 @@ name = "alvr_graphics"
 version = "21.0.0-dev17"
 dependencies = [
  "alvr_common",
- "alvr_session",
  "glow",
  "glyph_brush_layout",
  "khronos-egl",

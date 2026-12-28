@@ -19,7 +19,7 @@ use alvr_graphics::{
     StreamViewParams,
 };
 use alvr_packets::{ButtonEntry, ButtonValue, FaceData, TrackingData};
-use alvr_session::{CodecType, MediacodecPropType, MediacodecProperty, UpscalingConfig};
+use alvr_session::{CodecType, MediacodecPropType, MediacodecProperty};
 use std::{
     cell::RefCell,
     ffi::{CStr, CString, c_char, c_void},
@@ -630,11 +630,6 @@ pub struct AlvrStreamConfig {
     enable_foveation: bool,
     /// Copy the server-aligned parameters from the StreamingStarted event.
     foveated_encoding: AlvrFoveatedEncodingParams,
-    enable_upscaling: bool,
-    upscaling_edge_direction: bool,
-    upscaling_edge_threshold: f32,
-    upscaling_edge_sharpness: f32,
-    upscale_factor: f32,
 }
 
 #[unsafe(no_mangle)]
@@ -708,24 +703,16 @@ pub extern "C" fn alvr_start_stream_opengl(config: AlvrStreamConfig) {
     let swapchain_textures =
         convert_swapchain_array(config.swapchain_textures, config.swapchain_length);
     let foveated_encoding = config.enable_foveation.then_some(config.foveated_encoding);
-    let upscaling = config.enable_upscaling.then_some(UpscalingConfig {
-        edge_direction: config.upscaling_edge_direction,
-        edge_sharpness: config.upscaling_edge_sharpness,
-        edge_threshold: config.upscaling_edge_threshold,
-        upscale_factor: config.upscale_factor,
-    });
-
     STREAM_RENDERER.set(Some(StreamRenderer::new(
         GRAPHICS_CONTEXT.with_borrow(|c| c.as_ref().unwrap().clone()),
         view_resolution,
-        alvr_graphics::compute_target_view_resolution(view_resolution, &upscaling),
+        view_resolution,
         swapchain_textures,
         SDR_FORMAT_GL,
         foveated_encoding,
         true,
         false, // TODO: limited range fix config
         1.0,   // TODO: encoding gamma config
-        upscaling,
     )));
 }
 

@@ -1,6 +1,5 @@
 use alvr_common::glam::UVec2;
 use alvr_graphics::GraphicsContext;
-use alvr_session::ClientsidePostProcessingConfig;
 use openxr as xr;
 use std::ptr;
 
@@ -60,51 +59,23 @@ pub fn create_swapchain(
 pub struct ProjectionLayerBuilder<'a> {
     reference_space: &'a xr::Space,
     layers: [xr::CompositionLayerProjectionView<'a, xr::OpenGlEs>; 2],
-    composition_layer_settings: Option<xr::sys::CompositionLayerSettingsFB>,
 }
 
 impl<'a> ProjectionLayerBuilder<'a> {
     pub fn new(
         reference_space: &'a xr::Space,
         layers: [xr::CompositionLayerProjectionView<'a, xr::OpenGlEs>; 2],
-        clientside_post_processing_config: Option<ClientsidePostProcessingConfig>,
     ) -> Self {
-        let composition_layer_settings = clientside_post_processing_config
-            .map(|post_processing| {
-                xr::CompositionLayerSettingsFlagsFB::from_raw(
-                    (post_processing.sharpening as u64) | (post_processing.super_sampling as u64),
-                )
-            })
-            .filter(|&flags| flags != xr::CompositionLayerSettingsFlagsFB::EMPTY)
-            .map(|flags| xr::sys::CompositionLayerSettingsFB {
-                ty: xr::StructureType::COMPOSITION_LAYER_SETTINGS_FB,
-                next: std::ptr::null(),
-                layer_flags: flags,
-            });
         Self {
             reference_space,
             layers,
-            composition_layer_settings,
         }
     }
 
     pub fn build(&self) -> xr::CompositionLayerProjection<'_, xr::OpenGlEs> {
-        let mut flags = xr::CompositionLayerFlags::EMPTY;
-
-        let layer = xr::CompositionLayerProjection::new()
-            .layer_flags(flags)
+        xr::CompositionLayerProjection::new()
+            .layer_flags(xr::CompositionLayerFlags::EMPTY)
             .space(self.reference_space)
-            .views(&self.layers);
-
-        if let Some(composition_layer_settings) = self.composition_layer_settings.as_ref() {
-            unsafe {
-                xr::CompositionLayerProjection::from_raw(xr::sys::CompositionLayerProjection {
-                    next: ptr::from_ref(composition_layer_settings).cast(),
-                    ..layer.into_raw()
-                })
-            }
-        } else {
-            layer
-        }
+            .views(&self.layers)
     }
 }

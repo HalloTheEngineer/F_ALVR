@@ -531,53 +531,6 @@ pub enum H264Profile {
     Baseline = 2,
 }
 
-#[repr(u8)]
-#[derive(SettingsSchema, Serialize, Deserialize, Debug, Copy, Clone, PartialEq, Eq)]
-#[schema(gui = "button_group")]
-pub enum ClientsidePostProcessingSuperSamplingMode {
-    Disabled = 0,
-    Normal = 1 << 0,
-    Quality = 1 << 1,
-}
-
-#[repr(u8)]
-#[derive(SettingsSchema, Serialize, Deserialize, Debug, Copy, Clone, PartialEq, Eq)]
-#[schema(gui = "button_group")]
-pub enum ClientsidePostProcessingSharpeningMode {
-    Disabled = 0,
-    Normal = 1 << 2,
-    Quality = 1 << 3,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct ClientsidePostProcessingConfig {
-    #[schema(strings(
-        help = "Reduce flicker for high contrast edges.\nUseful when the input resolution is high compared to the headset display"
-    ))]
-    pub super_sampling: ClientsidePostProcessingSuperSamplingMode,
-    #[schema(strings(
-        help = "Improve clarity of high contrast edges and counteract blur.\nUseful when the input resolution is low compared to the headset display"
-    ))]
-    pub sharpening: ClientsidePostProcessingSharpeningMode,
-}
-
-#[derive(SettingsSchema, Serialize, Deserialize, Clone, PartialEq, Debug)]
-pub struct UpscalingConfig {
-    #[schema(strings(
-        help = "Improves visual quality by using the edge direction to upscale at a slight performance loss"
-    ))]
-    pub edge_direction: bool,
-    #[schema(gui(slider(min = 1.0, max = 16.0, step = 1.0)))]
-    pub edge_threshold: f32,
-    #[schema(gui(slider(min = 1.0, max = 2.0, step = 0.01)))]
-    pub edge_sharpness: f32,
-    #[schema(gui(slider(min = 1.0, max = 3.0, step = 0.01)))]
-    #[schema(strings(
-        help = "Dimensional resolution multiplier, high values will cause performance issues with weaker headset hardware or higher resolutions"
-    ))]
-    pub upscale_factor: f32,
-}
-
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
 pub struct VideoConfig {
     pub bitrate: BitrateConfig,
@@ -655,16 +608,6 @@ For eye-tracked foveation, enable Headset > Face tracking > Sink > Eye-tracked f
 
     #[schema(strings(display_name = "Client-side foveation"))]
     pub clientside_foveation: Switch<ClientsideFoveationConfig>,
-
-    #[schema(strings(
-        display_name = "Client-side post-processing",
-        help = "Hardware optimized algorithms, available on Quest and Pico headsets"
-    ))]
-    #[schema(flag = "real-time")]
-    pub clientside_post_processing: Switch<ClientsidePostProcessingConfig>,
-
-    #[schema(strings(help = "Snapdragon Game Super Resolution client-side upscaling"))]
-    pub upscaling: Switch<UpscalingConfig>,
 }
 
 #[derive(SettingsSchema, Serialize, Deserialize, Clone)]
@@ -1507,26 +1450,6 @@ pub fn session_settings_default() -> SettingsDefault {
 
     SettingsDefault {
         video: VideoConfigDefault {
-            clientside_post_processing: SwitchDefault {
-                enabled: false,
-                content: ClientsidePostProcessingConfigDefault {
-                    super_sampling: ClientsidePostProcessingSuperSamplingModeDefault {
-                        variant: ClientsidePostProcessingSuperSamplingModeDefaultVariant::Quality,
-                    },
-                    sharpening: ClientsidePostProcessingSharpeningModeDefault {
-                        variant: ClientsidePostProcessingSharpeningModeDefaultVariant::Quality,
-                    },
-                },
-            },
-            upscaling: SwitchDefault {
-                enabled: false,
-                content: UpscalingConfigDefault {
-                    edge_direction: true,
-                    edge_threshold: 4.0,
-                    edge_sharpness: 2.0,
-                    upscale_factor: 1.5,
-                },
-            },
             adapter_index: 0,
             transcoding_view_resolution: view_resolution.clone(),
             emulated_headset_view_resolution: view_resolution,

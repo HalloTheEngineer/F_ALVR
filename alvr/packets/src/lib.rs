@@ -5,9 +5,7 @@ use alvr_common::{
     glam::{Quat, UVec2, Vec2},
     semver::Version,
 };
-use alvr_session::{
-    ClientsidePostProcessingConfig, CodecType, PerformanceLevel, SessionConfig, Settings,
-};
+use alvr_session::{CodecType, PerformanceLevel, SessionConfig, Settings};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json as json;
@@ -394,7 +392,6 @@ pub enum FirewallRulesAction {
 // compatibility between different versions, even if within the same major version.
 #[derive(Serialize, Deserialize, PartialEq, Clone)]
 pub struct RealTimeConfig {
-    pub clientside_post_processing: Option<ClientsidePostProcessingConfig>,
     pub cpu_performance_level: Option<PerformanceLevel>,
     pub gpu_performance_level: Option<PerformanceLevel>,
     pub input_poll_divisor: Option<u32>,
@@ -405,11 +402,6 @@ pub struct RealTimeConfig {
 impl RealTimeConfig {
     pub fn from_settings(settings: &Settings) -> Self {
         Self {
-            clientside_post_processing: settings
-                .video
-                .clientside_post_processing
-                .clone()
-                .into_option(),
             cpu_performance_level: settings.headset.performance_level.clone().cpu.into_option(),
             gpu_performance_level: settings.headset.performance_level.clone().gpu.into_option(),
             input_poll_divisor: settings
