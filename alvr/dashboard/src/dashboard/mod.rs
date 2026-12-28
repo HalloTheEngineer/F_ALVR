@@ -1,7 +1,7 @@
 mod components;
 
 use self::components::{
-    DevicesTab, LogsTab, NotificationBar, SettingsTab, SetupWizard, SetupWizardRequest,
+    BeatSaberTab, DevicesTab, LogsTab, NotificationBar, SetupWizard, SetupWizardRequest,
 };
 use crate::{
     DataSources,
@@ -48,7 +48,7 @@ pub enum ServerRequest {
 enum Tab {
     Devices,
     Statistics,
-    Settings,
+    BeatSaber,
     #[cfg(not(target_arch = "wasm32"))]
     Installation,
     Logs,
@@ -65,7 +65,7 @@ pub struct Dashboard {
     tab_labels: BTreeMap<Tab, &'static str>,
     connections_tab: DevicesTab,
     statistics_tab: StatisticsTab,
-    settings_tab: SettingsTab,
+    beat_saber_tab: BeatSaberTab,
     #[cfg(not(target_arch = "wasm32"))]
     installation_tab: components::InstallationTab,
     logs_tab: LogsTab,
@@ -91,7 +91,7 @@ impl Dashboard {
             tab_labels: [
                 (Tab::Devices, "🔌  Devices"),
                 (Tab::Statistics, "📈  Statistics"),
-                (Tab::Settings, "🔧  Settings"),
+                (Tab::BeatSaber, "🥋  Beat Saber"),
                 #[cfg(not(target_arch = "wasm32"))]
                 (Tab::Installation, "💾  Installation"),
                 (Tab::Logs, "📝  Logs"),
@@ -102,7 +102,7 @@ impl Dashboard {
             .collect(),
             connections_tab: DevicesTab::new(),
             statistics_tab: StatisticsTab::new(),
-            settings_tab: SettingsTab::new(),
+            beat_saber_tab: BeatSaberTab::new(),
             #[cfg(not(target_arch = "wasm32"))]
             installation_tab: components::InstallationTab::new(),
             logs_tab: LogsTab::new(),
@@ -165,7 +165,8 @@ impl eframe::App for Dashboard {
                     let settings = session.to_settings();
 
                     self.connections_tab.update_client_list(&session);
-                    self.settings_tab.update_session(&session.session_settings);
+                    self.beat_saber_tab
+                        .update_session(&session.session_settings);
                     self.logs_tab.update_settings(&settings);
                     self.notification_bar.update_settings(&settings);
                     if self.just_opened {
@@ -305,8 +306,8 @@ impl eframe::App for Dashboard {
                                     requests.push(request);
                                 }
                             }
-                            Tab::Settings => {
-                                requests.extend(self.settings_tab.ui(ui));
+                            Tab::BeatSaber => {
+                                requests.extend(self.beat_saber_tab.ui(ui));
                             }
                             #[cfg(not(target_arch = "wasm32"))]
                             Tab::Installation => {

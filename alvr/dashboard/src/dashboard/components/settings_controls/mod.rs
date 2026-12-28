@@ -6,7 +6,6 @@ pub mod dictionary;
 pub mod notice;
 pub mod number;
 pub mod optional;
-pub mod presets;
 pub mod reset;
 pub mod section;
 pub mod switch;
@@ -55,20 +54,6 @@ pub fn f64_eq(f1: f64, f2: f64) -> bool {
     f64::abs(f1 - f2) < f32::EPSILON as f64
     // Alternative solution:
     // format!("{:.6}", f1) == format!("{:.6}", f2)
-}
-
-pub fn json_values_eq(a: &serde_json::Value, b: &serde_json::Value) -> bool {
-    // Note: is_f64() will exclude integers, while just as_f64() will silently do the conversion
-    if let serde_json::Value::Number(n1) = a
-        && let serde_json::Value::Number(n2) = b
-        && (n1.is_f64() || n2.is_f64())
-        && let Some(f1) = n1.as_f64()
-        && let Some(f2) = n2.as_f64()
-    {
-        f64_eq(f1, f2)
-    } else {
-        a == b
-    }
 }
 
 #[derive(Clone)]
